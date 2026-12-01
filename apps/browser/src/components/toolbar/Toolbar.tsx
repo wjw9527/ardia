@@ -182,7 +182,7 @@ export function ToolbarBackdrop({ tabId }: { tabId: string }) {
   );
 }
 
-function useUrlField(tab: ToolbarTab, windowId: string, onFocus: () => void, initialText = tab.url) {
+function useUrlField(tab: ToolbarTab, windowId: string, onFocus: () => void) {
   const pageBar = usePageBarOf(tab.windowId, tab.id);
   const developerMode = useDeveloperMode(tab.url) || !!pageBar;
   const showFullUrl = useSettings((s) => s.showFullUrl);
@@ -193,7 +193,7 @@ function useUrlField(tab: ToolbarTab, windowId: string, onFocus: () => void, ini
   const buttonsShown = fieldButtonsShown(useSettings((s) => s.addressBarButtons), hovered);
   const openPanel = useStableHandler(() => {
     onFocus();
-    openBarFromAddress(windowId, initialText);
+    openBarFromAddress(windowId, tab.url);
   });
   const toggleSiteControls = useStableHandler(() => {
     onFocus();
@@ -272,7 +272,7 @@ export const ToolbarUrlField = memo(function ToolbarUrlField({ tab, palette, win
 
 export const SidebarUrlField = memo(function SidebarUrlField({ tab, palette, windowId, onFocus, height, accessory }: UrlFieldProps & { height: number; accessory: ReactNode }) {
   const theme = useTheme();
-  const field = useUrlField(tab, windowId, onFocus, "");
+  const field = useUrlField(tab, windowId, onFocus);
   const { insecure, hovered, popover, toggleSiteControls } = field;
   const extensionsHeld = useFieldExtensionsHeld(windowId);
   const shown = sidebarFieldButtons({ mode: useSettings((s) => s.addressBarButtons), hovered, insecure: !!insecure, extensionsHeld });
