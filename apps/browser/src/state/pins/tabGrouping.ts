@@ -3,7 +3,7 @@ import { autoGroupName } from "../groups/groupNames";
 import { ancestorIds, canNest, commonGroup, innermostGroupOf, insertAll, leaveGroups, nestGroups, orderSections, placeBlock, placeGroups, reparent, syncGroupOrder, withParent } from "../groups/groups";
 import { withShownTab } from "../groups/shownTabs";
 import { inPinnedContainer, isIncognitoProfile, isPinnedRow, newId, pinKeyOf } from "../browser/model";
-import { splitOf, splitTabIdsOf, withSplitRows } from "../splits/splits";
+import { withSplitRows } from "../splits/splits";
 import { markPinned } from "./pinChoices";
 import type { BrowserWindow, Tab, TabGroup } from "../browser/types";
 
@@ -27,23 +27,13 @@ export function groupLabel(s: Pick<BrowserState, "tabs">, g: TabGroup): string {
   return label;
 }
 
-export function groupWithOpener(s: BrowserState, tabId: string, openerId: string, background: boolean): BrowserState {
+export function joinOpenerGroup(s: BrowserState, tabId: string, openerId: string): BrowserState {
   const tab = s.tabs[tabId];
   const opener = s.tabs[openerId];
   if (!tab || !opener) return s;
   if (opener.windowId !== tab.windowId || opener.profileId !== tab.profileId) return s;
-  const w = s.windows[tab.windowId]!;
-  if (inPinnedContainer(s, openerId)) {
-    const gathered = pinnedChildGroup(s, openerId, tab.profileId);
-    if (gathered) return joinGroup(s, w, gathered, tabId);
-    if (!background || !s.settings.cmdClickCreatesTabGroup) return s;
-    return withGroup(s, [tabId], { autoUngroup: true, pinnedOpenerId: openerId })[0];
-  }
-  const existing = groupOf(s, openerId);
-  if (!existing && !(background && s.settings.cmdClickCreatesTabGroup)) return s;
-  if (existing) return joinGroup(s, w, existing, tabId);
-  const panes = splitTabIdsOf(splitOf(s, openerId)) ?? [openerId];
-  return withGroup(s, [...panes, tabId], { autoUngroup: true })[0];
+  const group = inPinnedContainer(s, openerId) ? pinnedChildGroup(s, openerId, tab.profileId) : groupOf(s, openerId);
+  return group ? joinGroup(s, s.windows[tab.windowId]!, group, tabId) : s;
 }
 
 export const pinnedChildGroup = (s: Pick<BrowserState, "groups">, openerId: string, profileId: string): TabGroup | undefined =>
@@ -59,7 +49,7 @@ function joinGroup(s: BrowserState, w: BrowserWindow, group: TabGroup, tabId: st
 export function withGroup(
   s: BrowserState,
   ids: string[],
-  o: { name?: string; pinned?: boolean; autoUngroup?: boolean; pinnedOpenerId?: string; parentId?: string | null } = {},
+  o: { name?: string; pinned?: boolean; parentId?: string | null } = {},
 ): [BrowserState, string] {
   const tabs = withSplitRows(s, ids).map((id) => s.tabs[id]).filter((t): t is Tab => !!t && !t.pin);
   const first = tabs[0];
@@ -86,8 +76,6 @@ export function withGroup(
     pinned: container ? container.pinned : !!o.pinned,
     tabIds: tabIds.filter((id) => members.has(id)),
     createdAt: Date.now(),
-    ...(o.autoUngroup ? { autoUngroup: true } : {}),
-    ...(o.pinnedOpenerId ? { pinnedOpenerId: o.pinnedOpenerId } : {}),
     ...(container ? { parentId: container.id } : {}),
   };
   const groups = nestGroups({ ...leaveGroups(s.groups, members, keep), [group.id]: group });

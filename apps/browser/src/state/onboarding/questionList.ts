@@ -41,7 +41,7 @@ export const QUESTIONS: Record<Exclude<OnboardingStep, "intro">, Question[]> = {
     { id: "tidy", keys: ["cleanUpInactiveTabsAfterMinutes"] },
     { id: "quit", keys: ["restoreSession"] },
     { id: "windows", keys: ["shareTabsAcrossWindows"] },
-    { id: "tabsMore", keys: ["balancedTopApps", "peekModifier", "undoReopensClosedTab", "cmdClickCreatesTabGroup"] },
+    { id: "tabsMore", keys: ["balancedTopApps", "peekModifier", "undoReopensClosedTab"] },
   ],
   look: [
     { id: "appearance", keys: ["appearance"] },

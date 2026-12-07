@@ -95,7 +95,6 @@ test("Open as Tab from a grouped tab joins its group", () => {
 
 test("Open in Split View: the same tab joins a split with its source", () => {
   const { w, a } = windowWithTabs();
-  S().updateSettings({ cmdClickCreatesTabGroup: true });
   const id = S().openPeek(a, "https://peek.example/");
   const moved = S().peekToTab(w, { activate: false });
   assert.equal(S().windows[w].activeTabIds.default, a);
@@ -104,7 +103,6 @@ test("Open in Split View: the same tab joins a split with its source", () => {
   const split = S().splits[result.splitId];
   assert.deepEqual(splitTabIdsOf(split), [a, id]);
   assert.equal(S().windows[w].activeTabIds.default, id);
-  assert.ok(S().settings.cmdClickCreatesTabGroup);
   assert.ok(!Object.values(S().groups).some((g) => g.tabIds.includes(id) || g.tabIds.includes(a)));
 });
 

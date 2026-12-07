@@ -4,7 +4,7 @@ import type { AdoptId } from "../browser/types";
 import type { BrowserState } from "../browser/store";
 import { activeTabId, makeTab, navigationTo, without } from "../browser/model";
 import { forgetOpeners, insertionIndex } from "../tabs/openers";
-import { groupWithOpener } from "../pins/tabGrouping";
+import { joinOpenerGroup } from "../pins/tabGrouping";
 import { adoptedPage, hasNavigatedPage, isAsleep, loadedPage, renavigated } from "../tabs/pageSession";
 import { isSmall } from "../windows/small";
 import { activated, apply, removeTabs } from "../tabs/tabs";
@@ -134,7 +134,7 @@ export const createPeekSlice: StateCreator<BrowserState, [], [], PeekSlice> = (s
     const tabIds = [...w.tabIds];
     tabIds.splice(Math.min(insertionIndex({ ...s, tabs }, w, moved, false), tabIds.length), 0, tab.id);
     s = { ...s, tabs, windows: { ...s.windows, [windowId]: { ...w, tabIds: orderSections(tabIds, tabs, s.groups) } } };
-    if (moved.openerId) s = groupWithOpener(s, tab.id, moved.openerId, false);
+    if (moved.openerId) s = joinOpenerGroup(s, tab.id, moved.openerId);
     if (activate) s = apply(s, activated(s, tab.id));
     set(s);
     return tab.id;

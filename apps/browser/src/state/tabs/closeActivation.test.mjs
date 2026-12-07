@@ -21,7 +21,7 @@ const shown = (w) => host(activeTabId(S(), w));
 
 function windowWith(mode, ...hosts) {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition: "bottom", afterClosingTab: mode });
+  S().updateSettings({ newTabPosition: "bottom", afterClosingTab: mode });
   const w = S().createWindow({ url: `https://${hosts[0]}.com/` });
   const ids = [S().windows[w].tabIds[0], ...hosts.slice(1).map((h) => S().newTab(w, { url: `https://${h}.com/`, background: true }))];
   return { w, ids };

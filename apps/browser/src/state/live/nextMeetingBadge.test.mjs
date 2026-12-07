@@ -114,3 +114,33 @@ test("the countdown lead defaults to an hour for settings saved before it existe
   assert.equal(live().calendar.countdownLead, 60);
   assert.equal(live().calendar.showTimeToNext, true);
 });
+
+test("meeting URLs and Calendar Open All and Join leave tabs ungrouped", async (t) => {
+  const { useBrowser } = await import("../browser/store.ts");
+  const { startLive } = await import("./index.ts");
+  const { joinEvent } = await import("./alerts.ts");
+  const { activeTabId } = await import("../browser/model.ts");
+  const { slowTimersForTests } = await import("../../platform/slowTimers.ts");
+  const timers = slowTimersForTests(Date.now);
+  t.after(timers.clear);
+  const state = () => useBrowser.getState();
+
+  state().hydrate({});
+  startLive();
+  const w = state().createWindow({ url: "https://teams.microsoft.com/l/meetup-join/meeting" });
+  const url = "https://meet.google.com/abc-defg-hij";
+  const existing = state().newTab(w, { url: "https://example.com/" });
+  state().updateTab(existing, { url }, { isLoading: false });
+  assert.deepEqual(state().groups, {});
+  assert.equal(state().tabs[existing].url, url);
+
+  const joinUrl = "https://zoom.us/j/123456789";
+  const agenda = "https://example.com/agenda";
+  joinEvent(meeting("review", 0, 15, { url: joinUrl, notes: agenda }), true, w);
+  const call = activeTabId(state(), w);
+  assert.equal(state().tabs[call].url, joinUrl);
+  const related = Object.values(state().tabs).find((tab) => tab.url === agenda);
+  assert.equal(related?.openerId, call);
+  assert.equal(related?.profileId, state().tabs[call].profileId);
+  assert.deepEqual(state().groups, {});
+});

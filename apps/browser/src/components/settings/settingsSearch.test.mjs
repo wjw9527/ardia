@@ -250,7 +250,7 @@ test("results come in one relevance order, not pane order", () => {
 test("matches carry ranges to highlight, in the text shown", () => {
   const [hit] = search(SETTINGS_INDEX, "ask before");
   assert.deepEqual(splitByRanges(hit.entry.title, hit.title), [{ text: "Ask", highlighted: true }, { text: " ", highlighted: false }, { text: "before", highlighted: true }]);
-  const cli = search(SETTINGS_INDEX, "cli").find((h) => h.entry.id === "shortcuts.cmdClickCreatesTabGroup");
+  const cli = search(SETTINGS_INDEX, "cli").find((h) => h.entry.id === "shortcuts.optShiftClickOpensInGroup");
   assert.deepEqual(splitByRanges(cli.entry.title, cli.title).filter((p) => p.highlighted).map((p) => p.text), ["cli"]);
   const term = search(SETTINGS_INDEX, "terminal")[0];
   assert.deepEqual(term.title, []);

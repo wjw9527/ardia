@@ -8,7 +8,6 @@ import { useGroupLabel } from "../../state/groups/hooks";
 import { useSelectionInGroup } from "../../state/pins/hooks";
 import { newCapture } from "../../state/sidebar/listCapture";
 import { useCapturedGroupEntries, useGroupTabIds, useKeptEntries, useShowsExtraTabs } from "../../state/sidebar/hooks";
-import { MeetingTimeLabel, useMeetingCountdown } from "../live/MeetingCountdown";
 import { HoverSlot } from "../ui/HoverSlot";
 import { Button, colorRoles, ContextMenuArea, clippedContinuousCorners, ink, Symbol, weight, withAlpha } from "../ui";
 import { commitRename, endRename } from "../../state/sidebar/actions";
@@ -185,7 +184,6 @@ const GroupHeader = memo(function GroupHeader({ groupId, windowId, collapsed, op
   const renaming = useSidebarUi((u) => u.renaming?.kind === "group" && u.renaming.id === groupId);
   const dropInto = useDropInto(groupId);
   const { hovered, hoverProps } = useRowHover(windowId, collapsed && !renaming ? { kind: "group", id: groupId } : null);
-  const countdown = useMeetingCountdown(groupId);
   const closeControl = useGroupCloseControlWhile(groupId, hovered && !renaming);
   const profileId = usePageProfileId();
   const showsExtra = useShowsExtraTabs(windowId, profileId, groupId);
@@ -228,7 +226,7 @@ const GroupHeader = memo(function GroupHeader({ groupId, windowId, collapsed, op
                   onDone={(text) => (text === null ? endRename(target) : commitRename(target, text))}
                 />
               ) : (
-                <FolderHeaderTitle label={label} color={tokens.groupTitle} style={{ transform: [{ rotate: countdown.rotate }] }}>
+                <FolderHeaderTitle label={label} color={tokens.groupTitle}>
                   <SharedFolderMark groupId={groupId} />
                   <Animated.View style={chevronTurn}>
                     <Symbol name="chevron.down" size={9} weight="semibold" color={withAlpha(tokens.groupTitle, 0.5)} style={{ width: 10, height: 10 }} />
@@ -238,9 +236,7 @@ const GroupHeader = memo(function GroupHeader({ groupId, windowId, collapsed, op
               <HoverSlot
                 hovered={hovered && !renaming}
                 hover={closeControl && <Button variant="icon" icon={closeControl.icon} size="s" weight="semibold" onPress={() => pressGroupClose(groupId)} tooltip={closeControl.tooltip} />}
-              >
-                {countdown.label && !renaming ? <MeetingTimeLabel label={countdown.label} urgent={countdown.urgent} /> : null}
-              </HoverSlot>
+              />
             </SidebarRowSurface>
             </Squish>
           )}

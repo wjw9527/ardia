@@ -274,13 +274,6 @@ export function TabsStep() {
           <OptionCard control="check" title="Top Apps grow with the sidebar" subtitle="Up to four across, as in Arc" selected={values.balancedTopApps} onPress={() => change({ balancedTopApps: !values.balancedTopApps })} />
           <OptionRow title="Peek a link with" value={values.peekModifier} options={PEEK_WITH} onChange={(peekModifier) => change({ peekModifier })} />
           <OptionCard control="check" title={`${keyText("⌘Z")} reopens closed tabs`} subtitle="Outside text fields, as in Arc" selected={values.undoReopensClosedTab} onPress={() => change({ undoReopensClosedTab: !values.undoReopensClosedTab })} />
-          <OptionCard
-            control="check"
-            title={`${keyText("⌘")}-click on a link makes a tab group`}
-            subtitle="Keeps related tabs together"
-            selected={values.cmdClickCreatesTabGroup}
-            onPress={() => change({ cmdClickCreatesTabGroup: !values.cmdClickCreatesTabGroup })}
-          />
         </View>
       </Page>
     );

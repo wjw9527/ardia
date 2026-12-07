@@ -18,7 +18,7 @@ const shown = (w) => short(S().tabs[model.activeTabId(S(), w)].url);
 
 const reset = (settings = {}) => {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition: "bottom", ...settings });
+  S().updateSettings({ newTabPosition: "bottom", ...settings });
 };
 const open = (w, url, opener, background = true) => S().newTab(w, { url: `${url}.com`, openerId: opener, background });
 const setup = (...urls) => {
@@ -115,38 +115,29 @@ test("the tab a close shows counts as used, so the next close comes back to it",
 });
 
 test("closing a group that holds the shown tab shows the tab just above the group", () => {
-  reset({ cmdClickCreatesTabGroup: true });
+  reset();
   const [w, pin, home] = setup("pin", "home");
   S().togglePin(pin);
   S().activate(home);
-  S().activate(pin);
-  const c1 = open(w, "c1", pin);
-  open(w, "c2", pin);
-  const group = Object.values(S().groups)[0];
-  S().moveTab(home, 0);
-  S().activate(c1);
-  S().closeGroup(group.id);
-  assert.equal(shown(w), "home", "not the pinned opener");
-});
-
-test("a pinned tab's links keep their group down to the last one; a loose tab's group of two ends with one", () => {
-  reset({ cmdClickCreatesTabGroup: true });
-  const [w, pin, home] = setup("pin", "home");
-  S().togglePin(pin);
   S().activate(pin);
   const c1 = open(w, "c1", pin);
   const c2 = open(w, "c2", pin);
-  const gathered = () => Object.values(S().groups).find((g) => g.pinnedOpenerId === pin);
-  assert.deepEqual(gathered()?.tabIds, [c1, c2]);
-  S().closeTab(c1);
-  assert.deepEqual(gathered()?.tabIds, [c2], "the pinned tab's group started with one link and keeps its last");
-  const c3 = open(w, "c3", pin);
-  assert.deepEqual(gathered()?.tabIds, [c2, c3]);
-  S().activate(home);
-  const l1 = open(w, "l1", home);
-  assert.ok(Object.values(S().groups).some((g) => g.tabIds.includes(home) && g.tabIds.includes(l1)));
-  S().closeTab(l1);
-  assert.ok(!Object.values(S().groups).some((g) => g.tabIds.includes(home)));
+  const groupId = S().createGroup([c1, c2]);
+  S().moveTab(home, 0);
+  S().activate(c1);
+  S().closeGroup(groupId);
+  assert.equal(shown(w), "home", "not the pinned opener");
+});
+
+test("background links from ungrouped regular and pinned tabs stay ungrouped", () => {
+  reset({ cmdClickCreatesTabGroup: true });
+  const [w, pin, regular] = setup("pin", "regular");
+  S().togglePin(pin);
+  const pinChild = open(w, "pinned-child", pin);
+  const regularChild = open(w, "regular-child", regular);
+  assert.deepEqual(S().groups, {});
+  assert.equal(S().tabs[pinChild].openerId, pin);
+  assert.equal(S().tabs[regularChild].openerId, regular);
 });
 
 test("closing a pinned tab selects the regular tab the window showed last, not the neighbour", () => {
@@ -585,10 +576,10 @@ test("Clear keeps the selected tab's split and tabs playing media, and a second 
 });
 
 test("Clear and undo bring an automatic group back whole, with the member Clear kept", () => {
-  reset({ cmdClickCreatesTabGroup: true });
+  reset();
   const [w, a] = setup("a", "c");
   const b = open(w, "b", a);
-  assert.equal(Object.values(S().groups)[0].autoUngroup, true);
+  removableGroup(a, b);
   S().activate(b);
   const cleared = S().clearUnpinnedTabs(w);
   assert.deepEqual(hosts(w), ["b"]);
@@ -602,10 +593,10 @@ test("Clear and undo bring an automatic group back whole, with the member Clear 
 });
 
 test("Clear and undo keep a nested group inside the automatic group it was in", () => {
-  reset({ cmdClickCreatesTabGroup: true });
+  reset();
   const [w, a] = setup("a", "c");
   const b = open(w, "b", a);
-  const parent = Object.values(S().groups)[0].id;
+  const parent = removableGroup(a, b);
   const child = S().groupTabs([b], { pinned: false, name: "C" });
   assert.equal(S().groups[child].parentId, parent);
   S().activate(b);
@@ -635,10 +626,17 @@ test("Undo of Clear keeps a rename or collapse made after Clear", () => {
   assert.equal(S().groups[g].collapsed, true);
 });
 
+const removableGroup = (a, b) => {
+  const id = S().createGroup([a, b]);
+  useBrowser.setState({ groups: { ...S().groups, [id]: { ...S().groups[id], autoUngroup: true } } });
+  return id;
+};
+
 const nestedInAutomatic = () => {
-  reset({ cmdClickCreatesTabGroup: true });
+  reset();
   const [w, a] = setup("a", "c");
   const b = open(w, "b", a);
+  removableGroup(a, b);
   const child = S().groupTabs([b], { pinned: false, name: "C" });
   S().activate(b);
   return { w, b, child, cleared: S().clearUnpinnedTabs(w) };

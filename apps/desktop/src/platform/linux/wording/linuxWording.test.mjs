@@ -52,7 +52,7 @@ const EXPECTED = [
   ["state/extensions/actions.ts", ["`The extension's folder stays on your computer.`"], ["stays on your ${PLATFORM_TERMS.computer}"]],
   ["state/live/engine.ts", ["case \"keyringLocked\":\n      return `Unlock your keyring to refresh ${name}`;", "case \"keyringUnavailable\":\n      return `Start your keyring to refresh ${name}`;", "case \"signedOut\":\n      return `Sign back in to ${name}`;"], []],
   ["components/settings/panes/General.tsx", ["label: \"Quitting with Ctrl+Shift+Q\""], ["Quitting with ${keyText(\"⌘Q\")}"]],
-  ["components/settings/rows/shortcutRows.ts", ["title: `Ctrl-clicking links creates tab groups`"], []],
+  ["components/settings/rows/shortcutRows.ts", ["title: `Alt+Shift-click opens tab in group`"], []],
   ["components/settings/rows/profileRows.ts", ["description: \"Showing a saved card number asks for your system password.\"", "\"keyring\""], ["\"keychain\""]],
   ["components/settings/panes/ProfileAutofill.tsx", ["encrypted by Chromium with a key from your system keyring", "\"Its saved number is deleted too.\""], []],
   ["components/settings/panes/Shortcuts.tsx", ["title: `Shift-click`", "title: `Alt-click`", "title: `Alt+Shift-click`", "`Alt-click (Peek moves to Shift-click)`", "`Alt-click (split view moves to Alt+Shift-click)`", "`Alt-click opens a split now: choosing it here moves split view back to Alt+Shift-click.`"], []],

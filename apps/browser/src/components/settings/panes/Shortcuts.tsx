@@ -239,7 +239,6 @@ function ClicksSection() {
         >
           <PopUp value={splitWith} options={splitOptions} onChange={(splitLinkModifier) => updateSettings({ splitLinkModifier })} />
         </Row>
-        <SettingToggle anchor="shortcuts.cmdClickCreatesTabGroup" />
         <SettingToggle anchor="shortcuts.optShiftClickOpensInGroup" />
       </Group>
     </>

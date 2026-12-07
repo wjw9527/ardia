@@ -244,7 +244,7 @@ const chromeShown = (strip) => urlOf(chrome.strips.get(strip).tabs.find((t) => t
 let nextStrip = 1;
 function windowWith(...urls) {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition: "bottom" });
+  S().updateSettings({ newTabPosition: "bottom" });
   return anotherWindow(...urls);
 }
 function anotherWindow(...urls) {

@@ -1,7 +1,7 @@
 const PAGE = { x: 190, y: 47 };
 export default {
   session: "session-long.json",
-  setup: `st().updateSettings({ newTabPosition: "top", cmdClickCreatesTabGroup: false }); st().closeTabs(["t18", "t19", "t20", "t21", "t22", "t23", "t24", "t25"]); st().activate("t3"); return sleep(3000).then(() => done({ tabs: st().windows[W].tabIds.length }));`,
+  setup: `st().updateSettings({ newTabPosition: "top" }); st().closeTabs(["t18", "t19", "t20", "t21", "t22", "t23", "t24", "t25"]); st().activate("t3"); return sleep(3000).then(() => done({ tabs: st().windows[W].tabIds.length }));`,
   prepare: async (instance) => {
     const page = await instance.page("Mount_Everest");
     await page.eval(`(() => { const s = document.createElement("style"); s.textContent = ".mwe-popups, .mwe-popups-container { display: none !important; }"; document.head.append(s); return 1; })()`);

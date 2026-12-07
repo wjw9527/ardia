@@ -1,13 +1,14 @@
 import { onAppEvent } from "../../platform/app";
+import { confirm } from "../../platform/dialogs";
 import { onWindowEvent } from "../../platform/windows";
 import { postNotification, removeNotifications } from "../../platform/notifications";
 import { create } from "zustand";
 import { useBrowser } from "../browser/store";
-import { useCalendar } from "./calendar";
-import { joinMeeting } from "./meetingGroups";
-import { ALERT_LEADS, dueAlerts, joinLink, joinTitle, relativeTime, type CalendarEvent } from "./meetings";
+import { changedIds } from "../browser/changes";
+import { connectCalendar, useCalendar } from "./calendar";
+import { ALERT_LEADS, dueAlerts, isCalendarUrl, joinLink, joinTitle, relatedLinks, relativeTime, type CalendarEvent } from "./meetings";
 import { everySlowly } from "../../platform/slowTimers";
-import { dismissAlert, live } from "./store";
+import { dismissAlert, live, updateCalendarSettings } from "./store";
 import { focusedWindowOf } from "../windows/ui";
 
 export const useMeetingAlert = create<{ event: CalendarEvent | null }>()(() => ({ event: null }));
@@ -40,7 +41,14 @@ function check() {
 export function joinEvent(event: CalendarEvent, openAll = false, windowId = frontWindow()) {
   const link = joinLink(event);
   if (!link || !windowId) return;
-  joinMeeting(windowId, event, link.url, openAll);
+  const s = useBrowser.getState();
+  if (s.windows[windowId]) {
+    const callTab = s.newTab(windowId, { url: link.url });
+    if (openAll) {
+      for (const url of relatedLinks(event)) s.newTab(windowId, { url, background: true, openerId: callTab });
+    }
+    s.activate(callTab);
+  }
   dismiss(event);
 }
 
@@ -57,6 +65,19 @@ const frontWindow = () => {
   return id && s.windows[id] && s.windows[id]!.kind !== "private" ? id : s.windowOrder.find((w) => s.windows[w]!.kind !== "private");
 };
 
+async function offerAlerts(windowId: string) {
+  updateCalendarSettings({ prompted: true });
+  const { confirmed } = await confirm({
+    title: "Would you like to see meeting alerts for this calendar?",
+    message: "Ardia can alert you when a new meeting is about to begin. You can hide these alerts or manage how close to a meeting start they show up.",
+    confirmTitle: "Show Alerts",
+    cancelTitle: "Don't Show These Alerts",
+    windowId,
+  });
+  if (confirmed) await connectCalendar();
+  else updateCalendarSettings({ alertLead: "never" });
+}
+
 let started = false;
 
 export function startMeetingAlerts() {
@@ -67,6 +88,15 @@ export function startMeetingAlerts() {
   });
   onWindowEvent((e) => {
     if (e.type === "focus") appActive = true;
+  });
+  useBrowser.subscribeTo(["tabs"], (s, prev) => {
+    if (live().calendar.prompted) return;
+    for (const id of changedIds(s.tabs, prev.tabs)) {
+      const tab = s.tabs[id];
+      if (!tab?.pin || prev.tabs[id]?.pin || !isCalendarUrl(tab.url)) continue;
+      void offerAlerts(tab.windowId);
+      break;
+    }
   });
   useCalendar.subscribe((s, prev) => s.events !== prev.events && check());
   everySlowly({

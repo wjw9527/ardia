@@ -44,13 +44,6 @@ export const automationRows = {
           shown: calendarOn,
           needs: "Allow calendar access to use this",
         },
-        groupMeetingTabs: {
-          title: "Group tabs for meetings",
-          description: "Joining a call puts its tabs in a group.",
-          keywords: ["zoom", "meet", "call", "tab groups", "automatically group tabs for meetings", "calendar"],
-          shown: calendarOn,
-          needs: "Allow calendar access to use this",
-        },
       },
     },
     {

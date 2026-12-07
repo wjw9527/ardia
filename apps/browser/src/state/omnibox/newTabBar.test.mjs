@@ -8,7 +8,7 @@ const { togglePinnedRows, forgetListSpots } = await import("../sidebar/movePinne
 const S = () => useBrowser.getState();
 const reset = (newTabOpens = "page") => {
   S().hydrate({});
-  S().updateSettings({ newTabOpens, newTabPosition: "bottom", cmdClickCreatesTabGroup: false });
+  S().updateSettings({ newTabOpens, newTabPosition: "bottom" });
   forgetListSpots();
 };
 const urlOf = (id) => S().tabs[id]?.url;

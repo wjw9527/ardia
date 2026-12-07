@@ -51,7 +51,6 @@ Settings. "Starting fresh" or skipping the Source screen keeps the full question
 | Top Apps grow (`balancedTopApps`) | on | off | on | off | off | off | off | off | off |
 | Peek (`peekModifier`) | ⇧-click | ⇧-click | ⌥-click | ⌥-click | ⌥-click | ⌥-click | ⌥-click | ⌥-click | ⇧-click |
 | ⌘Z reopens tab (`undoReopensClosedTab`) | on | off | off | off | off | off | off | off | off |
-| ⌘-click makes a group (`cmdClickCreatesTabGroup`) | off | on | off | off | off | off | off | off | on |
 | Appearance (`appearance`) | auto | auto | auto | auto | auto | auto | auto | auto | auto |
 | Site color in tab bar (`extendWebsiteColor`) | off | on | off | off | off | on | off | off | on |
 | Hide toolbar while scrolling (`hideToolbarWhileScrolling`) | on | on | off | off | off | off | off | off | off |

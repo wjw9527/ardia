@@ -3,11 +3,9 @@ import type { SettingsMeta } from "./settings";
 type RetiredDefault = { key: string; old: unknown; applied: string; waitsForSync: boolean };
 
 export const TOOLBAR_SCROLL_DEFAULT_APPLIED = "hideToolbarWhileScrolling:offByDefault";
-export const CMD_CLICK_GROUPS_DEFAULT_APPLIED = "cmdClickCreatesTabGroup:offByDefault";
 
 export const RETIRED_DEFAULTS: readonly RetiredDefault[] = [
   { key: "hideToolbarWhileScrolling", old: true, applied: TOOLBAR_SCROLL_DEFAULT_APPLIED, waitsForSync: false },
-  { key: "cmdClickCreatesTabGroup", old: true, applied: CMD_CLICK_GROUPS_DEFAULT_APPLIED, waitsForSync: true },
 ];
 
 type Retired<S> = { settings: S | undefined; settingsMeta: SettingsMeta };

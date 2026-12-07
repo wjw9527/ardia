@@ -29,28 +29,28 @@ export function isCalendarUrl(url: string): boolean {
   return false;
 }
 
-export function meetingOf(url: string): { provider: MeetingProvider; key: string } | null {
+function meetingProvider(url: string): MeetingProvider | null {
   const h = host(url);
   const p = path(url);
   if (h === "meet.google.com") {
     const code = p.match(/^\/([a-z]{3,4}-[a-z]{3,4}-[a-z]{3,4})\b/i)?.[1];
-    return code ? { provider: "meet", key: `meet:${code.toLowerCase()}` } : null;
+    return code ? "meet" : null;
   }
   if (h === "zoom.us" || h.endsWith(".zoom.us") || h === "zoom.com" || h.endsWith(".zoom.com")) {
     const id = p.match(/^\/(?:j|s|w|wc(?:\/join)?|my)\/([\w.-]+)/)?.[1] ?? p.match(/^\/wc\/([\d]+)\/join/)?.[1];
-    return id ? { provider: "zoom", key: `zoom:${id.toLowerCase()}` } : null;
+    return id ? "zoom" : null;
   }
   if (h === "teams.microsoft.com" || h === "teams.cloud.microsoft" || h === "teams.live.com") {
     if (p.startsWith("/l/meetup-join/") || p.startsWith("/meet/") || (p.startsWith("/v2/") && url.includes("meetup-join"))) {
-      return { provider: "teams", key: `teams:${decodeURIComponent(p).slice(0, 160)}` };
+      return "teams";
     }
     return null;
   }
-  if (h.endsWith(".webex.com") && /^\/(meet|join|[\w-]+\/j\.php)/.test(p)) return { provider: "webex", key: `webex:${h}${p}` };
+  if (h.endsWith(".webex.com") && /^\/(meet|join|[\w-]+\/j\.php)/.test(p)) return "webex";
   return null;
 }
 
-const isMeetingUrl = (url: string) => !!meetingOf(url);
+const isMeetingUrl = (url: string) => !!meetingProvider(url);
 
 const URL_RE = /https?:\/\/[^\s<>"'`)\]]+/g;
 const NOISE = [
@@ -74,8 +74,8 @@ function links(text: string): string[] {
 export function joinLink(event: Pick<CalendarEvent, "url" | "location" | "notes">): { url: string; provider: MeetingProvider } | null {
   for (const text of [event.url, event.location, event.notes]) {
     for (const url of links(text ?? "")) {
-      const m = meetingOf(url);
-      if (m) return { url, provider: m.provider };
+      const provider = meetingProvider(url);
+      if (provider) return { url, provider };
     }
   }
   return null;
@@ -102,13 +102,6 @@ function currentOrNext(events: CalendarEvent[], now: number, dismissed: Dismisse
   const meetings = events.filter(isMeeting).filter((e) => e.end > now && !isDismissed(e, dismissed));
   const current = meetings.filter((e) => e.start <= now).sort((a, b) => b.start - a.start)[0];
   return current ?? meetings.sort((a, b) => a.start - b.start)[0] ?? null;
-}
-
-export function eventForCall(events: CalendarEvent[], url: string, now: number): CalendarEvent | null {
-  const key = meetingOf(url)?.key;
-  if (!key) return null;
-  const matches = events.filter((e) => isMeeting(e) && meetingOf(joinLink(e)?.url ?? "")?.key === key);
-  return matches.sort((a, b) => Math.abs(a.start - now) - Math.abs(b.start - now))[0] ?? null;
 }
 
 const MINUTE = 60_000;
@@ -158,14 +151,6 @@ export function ago(at: number, now: number): string {
   const days = Math.floor(hr / 24);
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
-
-export function timeRemaining(end: number, now: number): string {
-  const min = Math.ceil((end - now) / MINUTE);
-  if (min <= 0) return "Ending now";
-  return min >= 60 ? `${Math.floor(min / 60)} hr ${min % 60} min left` : `${min} min left`;
-}
-
-export const WIGGLE_MARKS_MIN = [5, 2];
 
 const displayName = (p: CalendarParticipant) => p.name || p.email.split("@")[0] || "Guest";
 

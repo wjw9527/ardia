@@ -24,16 +24,6 @@ type CalendarSettings = {
   prompted: boolean;
 };
 
-type MeetingGroup = {
-  groupId: string;
-  callTabId: string;
-  occurrence: string | null;
-  title: string;
-  start: number | null;
-  end: number | null;
-  endedAt: number | null;
-};
-
 type LiveState = {
   folders: Record<string, LiveFolder>;
   folderOrder: string[];
@@ -50,7 +40,7 @@ type LiveState = {
   accounts: Partial<Record<LiveSourceId, LiveAccount>>;
   config: LiveConfig;
   calendar: CalendarSettings;
-  meetingGroups: Record<string, MeetingGroup>;
+  meetingGroups: Record<string, unknown>;
   dismissedAlerts: string[];
   dismissedNow: DismissedNow;
 };
@@ -388,11 +378,3 @@ export function dismissAlert(occurrence: string) {
 export function dismissNowBadge(event: { occurrence: string; end: number }, now = Date.now()) {
   setLive((s) => (s.dismissedNow[event.occurrence] !== undefined ? {} : { dismissedNow: keepDismissedNow({ ...s.dismissedNow, [event.occurrence]: event.end }, now) }));
 }
-
-export function setMeetingGroup(group: MeetingGroup | null, groupId?: string) {
-  setLive((s) => {
-    if (group) return { meetingGroups: { ...s.meetingGroups, [group.groupId]: group } };
-    return groupId && s.meetingGroups[groupId] ? { meetingGroups: without(s.meetingGroups, groupId) } : {};
-  });
-}
-

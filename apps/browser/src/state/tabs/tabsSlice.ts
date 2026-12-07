@@ -7,7 +7,7 @@ import { syncGroupOrder } from "../groups/groups";
 import { activeTabId, merge, navigationTo, pinSection, snapshotTab, viewTabIds } from "../browser/model";
 import { forgetOpeners, joinedWithCurrent, newTabPlacement, switchKeepsOpeners } from "./openers";
 import { onUrlChange } from "../pins/organize";
-import { groupWithOpener } from "../pins/tabGrouping";
+import { joinOpenerGroup } from "../pins/tabGrouping";
 import { stepDrop } from "../drag/drops";
 import { customNewTabUrl, resolveTyped } from "../settings/settings";
 import { openSettings } from "../settings/settingsWindows";
@@ -101,7 +101,7 @@ export const createTabsSlice: StateCreator<BrowserState, [], [], TabsSlice> = (s
     let [next, id] = withNewTab(get(), windowId, beside ? { ...options, ...beside } : options);
     const typed = beside && navigationOf(next.tabs[id]);
     if (typed) next = { ...next, tabs: withEntry(next.tabs, id, { ...next.tabs[id]!, engine: engineForUrl(next, typed.url) }) };
-    if (id && options?.openerId) next = groupWithOpener(next, id, options.openerId, !!options.background);
+    if (id && options?.openerId) next = joinOpenerGroup(next, id, options.openerId);
     else if (id && beside) {
       next = { ...next, tabs: withEntry(next.tabs, id, { ...next.tabs[id]!, linkOpenerId: undefined }) };
       next = joinedWithCurrent(next, [id], beside.openerId);

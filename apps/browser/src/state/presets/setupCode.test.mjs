@@ -22,7 +22,6 @@ const ARC = {
     balancedTopApps: true,
     peekModifier: "shift",
     undoReopensClosedTab: false,
-    cmdClickCreatesTabGroup: true,
     appearance: "dark",
     extendWebsiteColor: false,
     hideToolbarWhileScrolling: true,

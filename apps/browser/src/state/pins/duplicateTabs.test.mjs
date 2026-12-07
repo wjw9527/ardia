@@ -21,7 +21,7 @@ const toastOf = (w) => useToasts.getState().toasts[w] ?? null;
 
 function windowWith(...urls) {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition: "bottom" });
+  S().updateSettings({ newTabPosition: "bottom" });
   const w = S().createWindow({ url: "https://home.com/" });
   const ids = urls.map((url) => S().newTab(w, { url, background: true }));
   return { w, home: S().windows[w].tabIds[0], ids };

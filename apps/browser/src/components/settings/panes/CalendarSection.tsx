@@ -2,8 +2,6 @@ import { View } from "react-native";
 import { type SystemCalendar, calendarBlocked, connectCalendar, openCalendarPrivacy, setCalendarHidden, useCalendar } from "../../../state/live/calendar";
 import { ALERT_LEADS, COUNTDOWN_LEADS, countdownLeadTitle } from "../../../state/live/meetings";
 import { updateCalendarSettings, useLive } from "../../../state/live/store";
-import { useSettings } from "../../../state/browser/hooks";
-import { updateSettings } from "../../../state/settings/actions";
 import { PLATFORM_FEATURES } from "../../../lib/platformFeatures";
 import { Box, Button, Checkbox, EmptyState, PopUp, radius, space, Text, Toggle, type Option } from "../../ui";
 import { perLook } from "../../ui/tokens";
@@ -23,7 +21,6 @@ export function CalendarSection() {
 function OfferedCalendarSection() {
   const settings = useLive((s) => s.calendar);
   const { access, calendars, requesting, requestError } = useCalendar();
-  const autoGroup = useSettings((s) => s.autoGroupMeetingTabs);
   const connected = access === "fullAccess" || access === "fixture";
   const blocked = calendarBlocked(access);
   const owned = calendars.filter((c) => c.owned);
@@ -80,9 +77,6 @@ function OfferedCalendarSection() {
         </Row>
         <Row anchor="automations.countdown">
           <PopUp value={countdown} options={COUNTDOWN_OPTIONS} onChange={pickCountdown} minWidth={170} accessibilityLabel="Countdown to next meeting" />
-        </Row>
-        <Row anchor="automations.groupMeetingTabs">
-          <Toggle value={autoGroup} accessibilityLabel="Group tabs for meetings" onChange={(v) => updateSettings({ autoGroupMeetingTabs: v })} />
         </Row>
       </Group>
 

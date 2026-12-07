@@ -13,7 +13,7 @@ const shown = (w) => model.activeTabId(S(), w);
 
 const reset = (newTabPosition = "nextToCurrent") => {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition });
+  S().updateSettings({ newTabPosition });
 };
 const setup = (...urls) => {
   const w = S().createWindow({ url: `${urls[0]}.com` });

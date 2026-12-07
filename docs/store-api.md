@@ -112,7 +112,7 @@ store but through `storeAction` wrappers in each domain's `actions.ts` (`newTab`
   `cleanUpTabs` → `cleanedTabs` / `restoreCleaned(entryId?, windowId?)` (a private window's go to `privateCleanedTabs[windowId]`,
   in memory, and only back into that window; read either with `cleanedTabsFor(s, windowId)`), `clearUnpinnedTabs` and `closeDuplicateTabs` (state/pins/duplicateTabs.ts) →
   `ClearedTabs`, put back with `undoClearTabs`, `closeAbandonedNewTabs`. `newTab` with `openerId` + `background` (⌘-click)
-  joins the opener's group (`settings.cmdClickCreatesTabGroup`). Sidebar UI lives in components/sidebar/.
+  joins the opener's existing group. Sidebar UI lives in components/sidebar/.
 - Profiles: `createProfile` (`shareWith`: share another profile's data), `updateProfile`, `deleteProfile`, `reorderProfiles`, `setDefaultProfile`.
   `deleteProfile` queues engine data no profile uses any more in `orphanedProfileData` (saved); state/profiles/profileData.ts deletes it
   (`deleteProfileData`, which erases the original profile's data through Chrome's own stores) and retries at launch until it's gone.

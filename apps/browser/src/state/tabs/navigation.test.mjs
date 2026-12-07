@@ -12,7 +12,7 @@ const shown = (w) => activeTabId(S(), w);
 
 function windowWith(host) {
   S().hydrate({});
-  S().updateSettings({ cmdClickCreatesTabGroup: false, newTabPosition: "bottom" });
+  S().updateSettings({ newTabPosition: "bottom" });
   const w = S().createWindow({ url: `https://${host}.com/` });
   return { w, a: S().windows[w].tabIds[0] };
 }
