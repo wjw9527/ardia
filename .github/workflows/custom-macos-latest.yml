@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: aa483b7509fa66bbf06f55dde9516032d1bf27b4
+          ref: f5d07f09058eb23d4731efa27ce04c1db930edf0
           persist-credentials: false
       - name: Verify runner
         run: |
