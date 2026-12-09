@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 const { useBrowser } = await import("../browser/store.ts");
 const model = await import("../browser/model.ts");
+const { tabEngine } = await import("../engines/engines.ts");
 const { closeNewTabBar, openFromNewTabBar, showOnceOverEmptyCard, startNewTabBar, toggleNewTabBar } = await import("./newTabBar.ts");
 const { togglePinnedRows, forgetListSpots } = await import("../sidebar/movePinned.ts");
 
@@ -98,6 +99,28 @@ test("⌥⌘T in a group: the pick goes into the group", () => {
   openFromNewTabBar(w, panel(w).newTab, "https://in-group.com/");
   assert.deepEqual(S().groups[group].tabIds.map(urlOf), ["https://a.com/", "https://in-group.com/"]);
   assert.equal(urlOf(model.activeTabId(S(), w)), "https://in-group.com/");
+});
+
+test("⌘T uses the current engine for the same origin and honors explicit engine rules", () => {
+  reset("commandBar");
+  const w = S().createWindow({ url: "https://teams.cloud.microsoft/" });
+  const current = model.activeTabId(S(), w);
+  S().updateTab(current, { engine: "webkit" });
+  const meeting = "https://teams.cloud.microsoft/meet/123";
+  S().navigate(current, meeting);
+  assert.equal(tabEngine(S(), current), "webkit");
+  const open = (url) => {
+    S().activate(current);
+    toggleNewTabBar(w);
+    openFromNewTabBar(w, panel(w).newTab, url);
+    const id = model.activeTabId(S(), w);
+    assert.equal(S().tabs[id].profileId, S().tabs[current].profileId);
+    return tabEngine(S(), id);
+  };
+  assert.equal(open(meeting), tabEngine(S(), current));
+  assert.equal(open("https://other.example/"), "chromium");
+  S().updateSettings({ websiteEngines: { "https://teams.cloud.microsoft": "chromium" } });
+  assert.equal(open("https://teams.cloud.microsoft/meet/456"), "chromium");
 });
 
 test("closing the last tab leaves an empty window whose pick fills it; ⌘W there closes the window", () => {

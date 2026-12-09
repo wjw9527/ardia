@@ -15,7 +15,7 @@ import { appUrlAction } from "../pages/appUrls";
 import { handOffPinPage } from "../pins/pinHandoff";
 import { isBlankWindow, mainWindowFor } from "../windows/small";
 import { holderOf, swapPinPage } from "../pins/pinShare";
-import { engineForUrl, tabEngine, typedNavigationEngine } from "../engines/engines";
+import { engineForUrl, siteOf, tabEngine, typedNavigationEngine } from "../engines/engines";
 import type { ClosedTab, Tab, TabLive } from "../browser/types";
 import { activated, apply, closingTabs, removeTabs, withNewTab, type CloseOptions, type NewTabOptions } from "./tabs";
 import { splitOf } from "../splits/splits";
@@ -97,10 +97,19 @@ export const createTabsSlice: StateCreator<BrowserState, [], [], TabsSlice> = (s
       });
       return id;
     }
-    const beside = w && options?.newTabCommand && !options.openerId ? newTabPlacement(get(), w, options.profileId) : undefined;
-    let [next, id] = withNewTab(get(), windowId, beside ? { ...options, ...beside } : options);
+    const before = get();
+    const beside = w && options?.newTabCommand && !options.openerId ? newTabPlacement(before, w, options.profileId) : undefined;
+    let [next, id] = withNewTab(before, windowId, beside ? { ...options, ...beside } : options);
     const typed = beside && navigationOf(next.tabs[id]);
-    if (typed) next = { ...next, tabs: withEntry(next.tabs, id, { ...next.tabs[id]!, engine: engineForUrl(next, typed.url) }) };
+    if (typed && w) {
+      const tab = next.tabs[id]!;
+      const current = before.tabs[w.activeTabIds[tab.profileId] ?? ""];
+      const site = siteOf(typed.url);
+      const engine = current && site && siteOf(current.url) === site
+        ? typedNavigationEngine(before, current, typed.url)
+        : engineForUrl(before, typed.url);
+      next = { ...next, tabs: withEntry(next.tabs, id, { ...tab, engine }) };
+    }
     if (id && options?.openerId) next = joinOpenerGroup(next, id, options.openerId);
     else if (id && beside) {
       next = { ...next, tabs: withEntry(next.tabs, id, { ...next.tabs[id]!, linkOpenerId: undefined }) };
