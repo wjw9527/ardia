@@ -485,6 +485,7 @@ impl AppCoordinator {
                 );
                 ran
             }
+            BridgeCommand::App(Command::NewBlankWindow) => act(Action::OpenBlankWindow),
             BridgeCommand::App(Command::NewIncognitoWindow) => act(Action::OpenWindow {
                 kind: WindowKind::Incognito,
                 profile: None,
@@ -2368,7 +2369,6 @@ mod tests {
             "downloads",
             "focusCommandBar",
             "newTabInGroup",
-            "newGroupWithTabs",
             "openSplitPane",
             "openSplitPaneBelow",
             "focusNextPane",

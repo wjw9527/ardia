@@ -229,3 +229,80 @@ fn a_torn_off_pinned_tile_stays_pinned_in_the_new_window() {
     assert!(w.state.tabs[&shown].pin.is_some(), "the tile keeps its pin");
     check_invariants(&w.state);
 }
+
+#[test]
+fn tearing_off_a_group_preserves_its_profile_group_and_split() {
+    let mut w = World::new();
+    let (source, tabs) = window_with(
+        &mut w,
+        &["https://a.com/", "https://b.com/", "https://c.com/"],
+    );
+    let members = vec![tabs[1].clone(), tabs[2].clone()];
+    let profile = w.state.windows[&source].profile_id.clone();
+    let group = w
+        .act(Action::CreateGroup {
+            tabs: members.clone(),
+            name: "Research".into(),
+        })
+        .group
+        .unwrap();
+    let split = w
+        .act(Action::SplitTabs {
+            tabs: members.clone(),
+            orientation: ardia_state::model::Orientation::Horizontal,
+        })
+        .split
+        .unwrap();
+    let old_slots = w.state.splits[&split].slots.clone();
+    let made = w
+        .act(Action::TearOffTabs {
+            tabs: members.clone(),
+            frame: None,
+        })
+        .window
+        .unwrap();
+    assert_eq!(w.state.windows[&made].profile_id, profile);
+    assert_eq!(w.state.groups[&group].window_id, made);
+    assert_eq!(w.state.groups[&group].name, "Research");
+    assert_eq!(w.state.groups[&group].tab_ids, members);
+    assert_eq!(w.state.splits[&split].window_id, made);
+    assert_eq!(w.state.splits[&split].slots, old_slots);
+    assert!(w.state.windows[&source].tab_ids.contains(&tabs[0]));
+    check_invariants(&w.state);
+}
+
+#[test]
+fn a_blank_window_uses_the_default_profile_without_importing_tabs_or_pins() {
+    let mut w = World::new();
+    let (_, tabs) = window_with(&mut w, &["https://pin.com/", "https://a.com/"]);
+    w.act(Action::PinTabs {
+        tabs: vec![tabs[0].clone()],
+        pin: Some(TabPin::TILE),
+    });
+    w.act(Action::UpdateSettings {
+        patch: ardia_state::settings::SettingsPatch::new().set("shareTabsAcrossWindows", true),
+        from_sync: false,
+    });
+    let default = ardia_state::ProfileId::new(&w.state.settings.default_profile_id);
+    let work = ardia_state::ProfileId::new("work");
+    w.act(Action::CreateProfileAs {
+        id: work.clone(),
+        name: "Work".into(),
+        color: None,
+        icon: None,
+    });
+    w.act(Action::OpenWindow {
+        kind: WindowKind::Main,
+        profile: Some(work),
+        url: Some("https://work.com/".into()),
+        frame: None,
+    });
+    let made = w.act(Action::OpenBlankWindow).window.unwrap();
+    assert!(w.state.windows[&made].blank);
+    assert_eq!(w.state.windows[&made].profile_id, default);
+    let ids = w.order(&made);
+    assert_eq!(ids.len(), 1);
+    assert!(w.state.tabs[&ids[0]].url.is_empty());
+    assert!(w.state.tabs[&ids[0]].pin.is_none());
+    check_invariants(&w.state);
+}

@@ -13,17 +13,15 @@ fn cmd_click_groups(w: &mut World) {
 }
 
 #[test]
-fn a_background_link_groups_with_its_opener_only_when_asked() {
+fn a_background_link_does_not_start_a_group_even_with_legacy_setting() {
     let mut w = World::new();
     let window = w.open();
     let opener = w.open_tab(&window, "https://a.example");
     let plain = w.open_child(&window, &opener, "https://b.example", true);
     assert!(w.state.group_of(plain.as_str()).is_none());
     cmd_click_groups(&mut w);
-    let grouped = w.open_child(&window, &opener, "https://c.example", true);
-    let group = w.state.group_of(grouped.as_str()).expect("grouped").clone();
-    assert!(group.tab_ids.contains(&opener));
-    assert!(group.auto_ungroup);
+    let second = w.open_child(&window, &opener, "https://c.example", true);
+    assert!(w.state.group_of(second.as_str()).is_none());
     let loner = w.open_tab(&window, "https://e.example");
     let foreground = w.open_child(&window, &loner, "https://d.example", false);
     assert!(
@@ -53,7 +51,7 @@ fn a_link_from_a_grouped_tab_joins_its_group_even_in_front() {
 }
 
 #[test]
-fn a_pinned_opener_gathers_its_background_links_into_one_group() {
+fn a_pinned_opener_does_not_create_a_new_group() {
     let mut w = World::new();
     let window = w.open();
     let pinned = w.open_tab(&window, "https://mail.example");
@@ -65,12 +63,5 @@ fn a_pinned_opener_gathers_its_background_links_into_one_group() {
     assert!(w.state.group_of(ignored.as_str()).is_none());
     cmd_click_groups(&mut w);
     let first = w.open_child(&window, &pinned, "https://b.example", true);
-    let gathered = w.state.group_of(first.as_str()).expect("gathered").clone();
-    assert_eq!(gathered.pinned_opener_id.as_ref(), Some(&pinned));
-    assert!(!gathered.tab_ids.contains(&pinned));
-    let second = w.open_child(&window, &pinned, "https://c.example", false);
-    assert_eq!(
-        w.state.group_of(second.as_str()).map(|g| g.id.clone()),
-        Some(gathered.id.clone())
-    );
+    assert!(w.state.group_of(first.as_str()).is_none());
 }

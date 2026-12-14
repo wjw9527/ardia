@@ -241,6 +241,7 @@ pub fn leaves_webkit_full_screen(command: Command) -> bool {
         command,
         NewTab
             | NewWindow
+            | NewBlankWindow
             | NewIncognitoWindow
             | NewLittleArdia
             | ReopenClosedTab
@@ -306,6 +307,7 @@ pub fn defers_until_webkit_full_screen_exits(command: Command) -> bool {
     matches!(
         command,
         NewWindow
+            | NewBlankWindow
             | NewIncognitoWindow
             | NewLittleArdia
             | CloseWindow

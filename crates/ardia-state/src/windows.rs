@@ -176,6 +176,8 @@ pub struct BrowserWindow {
     #[serde(default, deserialize_with = "saved_kind")]
     pub kind: WindowKind,
     pub profile_id: ProfileId,
+    #[serde(default, skip_serializing_if = "json::is_false")]
+    pub blank: bool,
     pub tab_ids: Vec<TabId>,
     #[serde(default, deserialize_with = "active_tabs")]
     pub active_tab_ids: IndexMap<ProfileId, TabId>,
@@ -274,6 +276,7 @@ impl BrowserWindow {
             id,
             kind,
             profile_id,
+            blank: false,
             tab_ids: Vec::new(),
             active_tab_ids: IndexMap::new(),
             tab_layout: None,

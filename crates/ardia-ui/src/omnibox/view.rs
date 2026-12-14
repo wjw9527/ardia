@@ -497,8 +497,14 @@ fn static_field(c: &Chrome, variant: Variant) -> AnyElement {
         .into_any_element()
 }
 
-fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
+fn row_title(c: &Chrome, s: &Suggestion, compact: bool, switch_icon: bool) -> AnyElement {
     let (title, accessory) = suggestion_labels(s);
+    let accessory = if switch_icon { None } else { accessory };
+    let size = if compact && matches!(s, Suggestion::Page { .. } | Suggestion::Provider { .. }) {
+        font_panel()
+    } else {
+        font_title()
+    };
     div()
         .flex_shrink(1.)
         .min_w_0()
@@ -506,7 +512,7 @@ fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
         .flex()
         .items_center()
         .whitespace_nowrap()
-        .text_size(px(font_title()))
+        .text_size(px(size))
         .child(
             div()
                 .flex_shrink(0.)
@@ -528,6 +534,12 @@ fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
         .into_any_element()
 }
 
+#[derive(Clone, Copy)]
+struct RowStyle {
+    compact: bool,
+    new_tab: bool,
+}
+
 fn suggestion_row(
     c: &Chrome,
     index: usize,
@@ -535,7 +547,16 @@ fn suggestion_row(
     selected: bool,
     trailing: Option<String>,
     live: bool,
+    style: RowStyle,
 ) -> AnyElement {
+    let switch_icon = style.new_tab
+        && matches!(
+            s,
+            Suggestion::Page {
+                tab_id: Some(_),
+                ..
+            }
+        );
     let hint = trailing.or_else(|| row_hint(s));
     let removable = live && removable_url(Some(s)).is_some();
     let group = SharedString::from(format!("suggestion-row-{index}"));
@@ -584,7 +605,7 @@ fn suggestion_row(
             })
         })
         .child(suggestion_icon(c, s, c.p.text_secondary))
-        .child(row_title(c, s))
+        .child(row_title(c, s, style.compact, switch_icon))
         .child(div().flex_1())
         .when_some(parsed_hint, |this, (label, has_tab)| {
             this.child(
@@ -613,6 +634,18 @@ fn suggestion_row(
                                 .child(SharedString::new_static("\u{21e5}")),
                         )
                     }),
+            )
+        })
+        .when(switch_icon, |this| {
+            this.child(
+                div()
+                    .debug_selector(move || format!("suggestion-switch-tab-{index}"))
+                    .flex_none()
+                    .size(px(ROW_ICON_BOX))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(Icon::ArrowUpRight, ROW_ICON, c.p.text_secondary)),
             )
         })
         .when(remove_shown, |this| {
@@ -680,6 +713,11 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
         return None;
     }
     let dropdown = variant == Variant::Dropdown;
+    let new_tab = panel.new_tab.is_some();
+    let style = RowStyle {
+        compact: dropdown || new_tab,
+        new_tab,
+    };
     let selected = panel.selected_index();
     let trailing = panel.tab_scope_hint();
     let live = super::motion::live();
@@ -714,6 +752,7 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
                 index == selected,
                 (index == 0).then(|| trailing.clone()).flatten(),
                 live,
+                style,
             );
             match rows_in {
                 Some((from, alpha)) if index >= from => slot(row).opacity(alpha),
@@ -722,7 +761,8 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
         }))
         .when_some(look.as_ref(), |this, look| {
             this.children(look.rows_out.iter().enumerate().map(|(at, s)| {
-                slot(suggestion_row(c, shown + at, s, false, None, false)).opacity(look.out_alpha)
+                slot(suggestion_row(c, shown + at, s, false, None, false, style))
+                    .opacity(look.out_alpha)
             }))
         });
     Some(list.into_any_element())

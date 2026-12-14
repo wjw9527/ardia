@@ -18,7 +18,7 @@ impl Tx<'_> {
         {
             return Err(ActionError::Invalid(NewTab::PROFILE_MOVED));
         }
-        let profile = if w.kind == WindowKind::Incognito {
+        let profile = if w.kind == WindowKind::Incognito || w.blank {
             w.profile_id.clone()
         } else {
             spec.profile
@@ -130,7 +130,7 @@ impl Tx<'_> {
                 .or_insert_with(|| id.clone());
         }
         if let Some(opener) = opener {
-            self.group_with_opener(&id, &opener, spec.background && !spec.opens_split);
+            self.join_opener_group(&id, &opener);
         }
         self.reorder_window(window);
         if !spec.background {
@@ -149,7 +149,7 @@ impl Tx<'_> {
         }
     }
 
-    fn group_with_opener(&mut self, id: &TabId, opener: &TabId, background: bool) {
+    fn join_opener_group(&mut self, id: &TabId, opener: &TabId) {
         let (Some(tab), Some(source)) = (self.s.tabs.get(id), self.s.tabs.get(opener)) else {
             return;
         };
@@ -160,7 +160,6 @@ impl Tx<'_> {
             return;
         }
         let profile = tab.profile_id.clone();
-        let creates = background && self.s.settings.cmd_click_creates_tab_group;
         if self.s.in_pinned_container(opener.as_str()) {
             let gathered = self
                 .s
@@ -174,15 +173,11 @@ impl Tx<'_> {
                 .map(|g| g.id.clone());
             if let Some(group) = gathered {
                 self.join_group(&group, id);
-            } else if creates && let Ok(group) = self.create_group(std::slice::from_ref(id), "") {
-                self.mark_opener_group(&group, Some(opener.clone()));
             }
             return;
         }
         if let Some(existing) = self.s.group_of(opener.as_str()).map(|g| g.id.clone()) {
             self.join_group(&existing, id);
-        } else if creates && let Ok(group) = self.create_group(&[opener.clone(), id.clone()], "") {
-            self.mark_opener_group(&group, None);
         }
     }
 
@@ -206,14 +201,6 @@ impl Tx<'_> {
                 .cloned()
                 .collect();
             w.tab_ids = groups::place_block(&w.tab_ids, &block);
-        }
-    }
-
-    fn mark_opener_group(&mut self, group: &GroupId, pinned_opener: Option<TabId>) {
-        if let Some(g) = Arc::make_mut(&mut self.s.groups).get_mut(group) {
-            let g = Arc::make_mut(g);
-            g.auto_ungroup = true;
-            g.pinned_opener_id = pinned_opener;
         }
     }
 
@@ -339,6 +326,11 @@ impl Tx<'_> {
         let target = self.require_window(window)?;
         if !target.kind.has_tabs() {
             return Err(ActionError::Invalid("this window doesn't hold tabs"));
+        }
+        if target.blank && tab.profile_id != target.profile_id {
+            return Err(ActionError::Invalid(
+                "tabs in a blank window must share a profile",
+            ));
         }
         if target.kind == WindowKind::Incognito && !tab.profile_id.is_incognito()
             || (tab.profile_id.is_incognito() && target.id != tab.window_id)

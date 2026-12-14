@@ -496,6 +496,21 @@ fn close_bar(b: &H, cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn sidebar_copy_precedes_bookmark_and_editing_keeps_the_address(cx: &mut TestAppContext) {
+    let b = H::open(cx);
+    b.set(cx, "addressBar", "sidebar");
+    b.set(cx, "addressBarButtons", "always");
+    b.set(cx, "showBookmarks", true);
+    b.redraw(cx);
+    assert!(b.rect(cx, "field-copy").origin.x < b.rect(cx, "field-bookmark").origin.x);
+    b.click(cx, "field-copy");
+    assert_eq!(copied_text(cx).as_deref(), Some(START_URL));
+    b.click(cx, "arc-address");
+    assert!(b.panel_open(cx));
+    assert_eq!(b.panel_text(cx), START_URL);
+}
+
+#[gpui::test]
 fn copy_url_uses_the_highlighted_address_without_opening_it(cx: &mut TestAppContext) {
     use crate::omnibox::Variant;
     for (placement, address, variant) in [

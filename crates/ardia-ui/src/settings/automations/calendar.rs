@@ -1,6 +1,4 @@
-use ardia_state::Action;
 use ardia_state::live::{AlertCondition, CalendarPatch};
-use ardia_state::settings::SettingsPatch;
 use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, div, prelude::*};
 
 use crate::live::{CalendarAccess, CalendarCommand, CalendarView, SystemCalendar};
@@ -172,7 +170,6 @@ fn toggle(
             Toggle::new(SharedString::from(format!("toggle:{id}")), on, &view.look.p)
                 .label(match id {
                     "calendarPreview" => "Show calendar preview",
-                    "groupMeetingTabs" => "Group tabs for meetings",
                     _ => "",
                 })
                 .native(true)
@@ -265,22 +262,7 @@ fn calendar_rows(view: &SettingsWindowView, calendar: &CalendarView) -> Vec<AnyE
             .control(popup(view, "auto:countdown", 170., false, countdown_items))
             .render(view),
     );
-    rows.push(group_meeting_tabs_row(view));
     rows
-}
-
-fn group_meeting_tabs_row(view: &SettingsWindowView) -> AnyElement {
-    let grouped = view.state.settings.auto_group_meeting_tabs;
-    RowSpec::new("setting:automations.groupMeetingTabs")
-        .anchor("automations.groupMeetingTabs")
-        .title("Group tabs for meetings")
-        .control(toggle(view, "groupMeetingTabs", grouped, |on| {
-            Msg::Store(Action::UpdateSettings {
-                patch: SettingsPatch::new().set("autoGroupMeetingTabs", on),
-                from_sync: false,
-            })
-        }))
-        .render(view)
 }
 
 fn calendar_list(
@@ -344,10 +326,6 @@ pub fn blocks(view: &SettingsWindowView) -> Vec<Block> {
     if !view.system.calendar_source {
         return vec![
             block(vec![], section_header(view, None, "Calendar", None)),
-            block(
-                vec!["automations.groupMeetingTabs"],
-                group(&view.look.p, vec![group_meeting_tabs_row(view)]),
-            ),
             block(vec![], div().into_any_element()),
         ];
     }
@@ -376,7 +354,6 @@ pub fn blocks(view: &SettingsWindowView) -> Vec<Block> {
                 "automations.meetingAlertCondition",
                 "automations.calendarPreview",
                 "automations.countdown",
-                "automations.groupMeetingTabs",
             ],
             group(&p, calendar_rows(view, &calendar)),
         ),

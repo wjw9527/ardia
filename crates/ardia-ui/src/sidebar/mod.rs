@@ -537,7 +537,10 @@ fn field_accessories(
     pressed: Option<&'static str>,
 ) -> Option<AnyElement> {
     let shown = crate::content::toolbar::sidebar_field_extensions_shown(c, hovered);
-    let room = field_accessory_room(c.layout.sidebar_width, buttons);
+    let mut room = field_accessory_room(c.layout.sidebar_width, buttons);
+    if buttons.is_some_and(|buttons| buttons.page) && c.state.settings.show_bookmarks {
+        room = (room - FIELD_CONTROL_BOX).max(0.0);
+    }
     let extensions = crate::content::toolbar::sidebar_field_accessories(c, shown, room, pressed)?;
     Some(
         div()
@@ -789,10 +792,20 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
     );
     let mut trailing = Vec::new();
     if shown.page {
-        let bookmarks = c.state.settings.show_bookmarks;
-        let bookmarked = bookmarks && crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
-        trailing.push(if bookmarks {
-            field_control(
+        trailing.push(field_control(
+            c,
+            "field-copy",
+            Icon::Link,
+            false,
+            crate::content::find_bar::with_shortcut(
+                "Copy URL",
+                crate::keybindings::hint(c.state, "copyUrl"),
+            ),
+            Msg::command("copyUrl"),
+        ));
+        if c.state.settings.show_bookmarks {
+            let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
+            trailing.push(field_control(
                 c,
                 "field-bookmark",
                 if bookmarked {
@@ -810,20 +823,8 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     crate::keybindings::hint(c.state, "bookmarkPage"),
                 ),
                 Msg::command("bookmarkPage"),
-            )
-        } else {
-            field_control(
-                c,
-                "field-copy",
-                Icon::Link,
-                false,
-                crate::content::find_bar::with_shortcut(
-                    "Copy URL",
-                    crate::keybindings::hint(c.state, "copyUrl"),
-                ),
-                Msg::command("copyUrl"),
-            )
-        });
+            ));
+        }
     }
     if shown.site_controls {
         trailing.push(field_control(

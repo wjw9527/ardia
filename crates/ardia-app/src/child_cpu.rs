@@ -172,6 +172,25 @@ mod mac {
         pids
     }
 
+    pub fn application_memory_footprint() -> Option<u64> {
+        let root = std::process::id() as i32;
+        let mut total = rusage(root)?.ri_phys_footprint;
+        let mut seen = std::collections::HashSet::from([root]);
+        let mut pending = vec![root];
+        while let Some(parent) = pending.pop() {
+            for pid in children(parent) {
+                if !bsd_info(pid).is_some_and(|info| info.ppid == parent) || !seen.insert(pid) {
+                    continue;
+                }
+                if let Some(usage) = rusage(pid) {
+                    total = total.saturating_add(usage.ri_phys_footprint);
+                }
+                pending.push(pid);
+            }
+        }
+        Some(total)
+    }
+
     pub fn gpu_commands() -> Vec<Vec<String>> {
         let me = std::process::id() as i32;
         let pids = children(me);
@@ -277,6 +296,11 @@ mod mac {
         *known = alive;
         Some(rows)
     }
+}
+
+#[cfg(target_os = "macos")]
+pub fn application_memory_footprint() -> Option<u64> {
+    mac::application_memory_footprint()
 }
 
 pub fn gpu_commands() -> Vec<Vec<String>> {

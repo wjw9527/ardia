@@ -19,7 +19,6 @@ pub const REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
 pub const ALERT_EVERY: Duration = Duration::from_secs(10);
 const ALERT_CUTOFF_MS: i64 = 5 * 60_000;
 pub const FIXTURE_DOC: &str = "calendar-fixture.json";
-pub const MEETING_FALLBACK_TITLE: &str = "Meeting";
 pub const CLEANUP_IDLE_MS: i64 = 30 * 60_000;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -638,7 +637,6 @@ impl CalendarHub {
             .and_then(|o| o.tab);
         if open_all && let Some(call) = &call {
             let mut after = Some(call.clone());
-            let mut companions = Vec::new();
             for related in related_links(&event) {
                 if let Some(tab) = store
                     .dispatch(Action::NewTab {
@@ -653,169 +651,25 @@ impl CalendarHub {
                     .ok()
                     .and_then(|o| o.tab)
                 {
-                    after = Some(tab.clone());
-                    companions.push(tab);
+                    after = Some(tab);
                 }
             }
-            self.group_call(call, Some(&event), &companions);
             let _ = store.dispatch(Action::ActivateTab { tab: call.clone() });
         }
         self.dismiss(occurrence);
-    }
-
-    fn group_call(
-        &self,
-        tab_id: &ardia_state::TabId,
-        event: Option<&CalendarEvent>,
-        companions: &[ardia_state::TabId],
-    ) -> Option<ardia_state::GroupId> {
-        let store = self.store.as_ref()?;
-        let state = store.snapshot();
-        let tab = state.tab(tab_id.as_str())?;
-        let (_, key) = ardia_ui::live::meeting_of(&tab.url)?;
-        if !state.settings.auto_group_meeting_tabs
-            || tab.pin.is_some()
-            || tab.live.peek
-            || state.split_of(tab.id.as_str()).is_some()
-        {
-            return None;
-        }
-        let live = self.live.snapshot();
-        if let Some(group) = state.group_of(tab_id.as_str()) {
-            return live
-                .meeting_groups
-                .contains_key(group.id.as_str())
-                .then(|| group.id.clone());
-        }
-        let found = event.cloned().or_else(|| {
-            let events = self.view().events.clone();
-            ardia_ui::live::event_for_call(&events, &tab.url, now_ms())
-        });
-        let same = live.meeting_groups.values().find(|m| {
-            let Some(group) = state.group(m.group_id.as_str()) else {
-                return false;
-            };
-            let same_call = state
-                .tab(m.call_tab_id.as_str())
-                .and_then(|t| ardia_ui::live::meeting_of(&t.url))
-                .is_some_and(|(_, k)| k == key);
-            group.window_id == tab.window_id
-                && group.profile_id == tab.profile_id
-                && m.ended_at.is_none()
-                && (m.occurrence.is_some()
-                    && m.occurrence == found.as_ref().map(|e| e.occurrence.clone())
-                    || same_call)
-        });
-        let window = state.window(tab.window_id.as_str())?;
-        let mut members = vec![tab_id.clone()];
-        members.extend(
-            window
-                .tab_ids
-                .iter()
-                .filter(|id| *id != tab_id)
-                .filter_map(|id| state.tab(id.as_str()))
-                .filter(|other| {
-                    other.profile_id == tab.profile_id
-                        && other.pin.is_none()
-                        && !other.live.peek
-                        && (companions.contains(&other.id)
-                            || ardia_ui::live::meeting_of(&other.url)
-                                .is_some_and(|(_, other_key)| other_key == key))
-                        && state.group_of(other.id.as_str()).is_none()
-                        && state.split_of(other.id.as_str()).is_none()
-                })
-                .map(|other| other.id.clone()),
-        );
-        if let Some(same) = same {
-            let group = ardia_state::GroupId::new(&same.group_id);
-            store
-                .dispatch(Action::AddToGroup {
-                    group: group.clone(),
-                    tabs: members,
-                })
-                .ok()?;
-            return Some(group);
-        }
-        if members.len() < 2 {
-            return None;
-        }
-        let title = found
-            .as_ref()
-            .map(|e| e.title.clone())
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| MEETING_FALLBACK_TITLE.into());
-        let group = store
-            .dispatch(Action::CreateGroup {
-                tabs: members,
-                name: title.clone(),
-            })
-            .ok()?
-            .group?;
-        ardia_telemetry::counts::count("meeting_tab_groups_created");
-        self.live.update(true, |s| {
-            s.set_meeting_group(
-                Some(ardia_state::live::MeetingGroup {
-                    group_id: group.as_str().to_owned(),
-                    call_tab_id: tab_id.as_str().to_owned(),
-                    occurrence: found.as_ref().map(|e| e.occurrence.clone()),
-                    title,
-                    start: found.as_ref().map(|e| e.start),
-                    end: found.as_ref().map(|e| e.end),
-                    ended_at: None,
-                }),
-                None,
-            )
-        });
-        self.wake_loop();
-        Some(group)
     }
 
     pub fn needs_meeting_tick(&self) -> bool {
         let Some(store) = &self.store else {
             return false;
         };
-        if !self.live.snapshot().meeting_groups.is_empty() {
-            return true;
-        }
-        let state = store.snapshot();
-        if !state.settings.auto_group_meeting_tabs {
-            return false;
-        }
-        state.tabs.values().any(|t| {
-            t.pin.is_none()
-                && state.group_of(t.id.as_str()).is_none()
-                && ardia_ui::live::meeting_of(&t.url).is_some()
-        })
+        !self.live.snapshot().meeting_groups.is_empty() && self.store.is_some()
     }
 
     pub fn tick_meetings(&self, now: i64) {
         let Some(store) = &self.store else {
             return;
         };
-        let state = store.snapshot();
-        if state.settings.auto_group_meeting_tabs {
-            let calls: Vec<ardia_state::TabId> = state
-                .tabs
-                .values()
-                .filter(|t| {
-                    t.pin.is_none()
-                        && state.group_of(t.id.as_str()).is_none()
-                        && ardia_ui::live::meeting_of(&t.url).is_some()
-                })
-                .map(|t| t.id.clone())
-                .collect();
-            for call in calls {
-                let known = self
-                    .live
-                    .snapshot()
-                    .meeting_groups
-                    .values()
-                    .any(|m| m.call_tab_id == call.as_str());
-                if !known {
-                    self.group_call(&call, None, &[]);
-                }
-            }
-        }
         let state = store.snapshot();
         let live = self.live.snapshot();
         for m in live.meeting_groups.values() {
@@ -2253,7 +2107,7 @@ mod tests {
     }
 
     #[test]
-    fn a_meeting_stays_ungrouped_until_it_has_another_tab_for_that_call() {
+    fn meeting_links_stay_ungrouped_even_with_a_legacy_setting() {
         let dir = tempfile::tempdir().expect("dir");
         let (hub, store, window) = setup_meeting_tabs(dir.path());
         let now = now_ms();
@@ -2300,19 +2154,17 @@ mod tests {
         set_meeting_option(&store, "autoGroupMeetingTabs", true);
         hub.tick_meetings(now);
         let state = store.snapshot();
-        let group = state.group_of(call.as_str()).expect("meeting group");
-        assert_eq!(group.tab_ids.len(), 2);
-        assert!(group.tab_ids.contains(&same_call));
-        assert!(state.group_of(unrelated.as_str()).is_none());
-        assert!(state.group_of(prior_child.as_str()).is_none());
-        assert_eq!(hub.live.snapshot().meeting_groups.len(), 1);
+        for tab in [call, same_call, unrelated, prior_child] {
+            assert!(state.group_of(tab.as_str()).is_none());
+        }
+        assert!(hub.live.snapshot().meeting_groups.is_empty());
     }
 
     #[test]
-    fn open_all_adds_the_agenda_to_the_existing_meeting_group() {
+    fn open_all_keeps_meeting_and_agenda_tabs_ungrouped() {
         let dir = tempfile::tempdir().expect("dir");
         let (hub, store, window) = setup_meeting_tabs(dir.path());
-        set_meeting_option(&store, "cmdClickCreatesTabGroup", true);
+        set_meeting_option(&store, "autoGroupMeetingTabs", true);
         hub.refresh();
         let event = hub
             .view()
@@ -2321,31 +2173,13 @@ mod tests {
             .find(|event| event.occurrence.starts_with("design@"))
             .expect("fixture event")
             .clone();
-        let (url, _) = join_link(&event).expect("meeting URL");
-        let call = open_meeting_tab(&store, &window, &url, None);
-        open_meeting_tab(&store, &window, &url, None);
-        hub.tick_meetings(now_ms());
-        let original = store
-            .snapshot()
-            .group_of(call.as_str())
-            .expect("meeting group")
-            .id
-            .clone();
-
         hub.join(&event.occurrence, true, Some(window));
         let state = store.snapshot();
-        let group = state.group(original.as_str()).expect("same meeting group");
-        assert_eq!(state.groups.len(), 1);
+        assert!(state.groups.is_empty());
         let expected = related_links(&event);
         assert!(!expected.is_empty());
-        assert_eq!(group.tab_ids.len(), 3 + expected.len());
         for url in expected {
-            assert!(
-                group
-                    .tab_ids
-                    .iter()
-                    .any(|id| { state.tab(id.as_str()).is_some_and(|tab| tab.url == url) })
-            );
+            assert!(state.tabs.values().any(|tab| tab.url == url));
         }
     }
 
@@ -2357,7 +2191,7 @@ mod tests {
     }
 
     #[test]
-    fn needs_meeting_tick_is_quiet_without_meeting_tabs_or_groups() {
+    fn an_ungrouped_meeting_does_not_need_a_legacy_group_tick() {
         let dir = tempfile::tempdir().expect("dir");
         let store = Arc::new(BrowserStore::in_memory(
             ardia_state::BrowserState::from_session(
@@ -2402,7 +2236,7 @@ mod tests {
                 },
             })
             .expect("meeting tab");
-        assert!(hub.needs_meeting_tick());
+        assert!(!hub.needs_meeting_tick());
     }
 
     #[test]

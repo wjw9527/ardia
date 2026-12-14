@@ -479,6 +479,7 @@ impl<'a> Tx<'a> {
                 url,
                 frame,
             } => self.open_window(kind, profile, url, frame).map(|_| ()),
+            Action::OpenBlankWindow => self.open_blank_window().map(|_| ()),
             Action::CloseWindow { window } => {
                 self.require_window(&window)?;
                 let kept = self.close_window(&window, true);

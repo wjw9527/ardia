@@ -225,7 +225,8 @@ impl Tx<'_> {
         keeps_last: bool,
     ) -> Option<ClosedWindow> {
         let group_index = groups::group_index_arc(&self.s.groups);
-        let shares = crate::tab_share::shares_tabs(self.s) && w.kind == WindowKind::Main;
+        let shares =
+            crate::tab_share::shares_tabs(self.s) && w.kind == WindowKind::Main && !w.blank;
         let other_shared: HashSet<(&ProfileId, &str)> = if shares {
             self.s
                 .tabs
@@ -236,7 +237,7 @@ impl Tx<'_> {
                             .s
                             .windows
                             .get(&x.window_id)
-                            .is_some_and(|other| other.kind == WindowKind::Main)
+                            .is_some_and(|other| other.kind == WindowKind::Main && !other.blank)
                 })
                 .map(|x| (&x.profile_id, x.pin_key()))
                 .collect()
@@ -1057,6 +1058,30 @@ impl Tx<'_> {
         Ok(id)
     }
 
+    pub(super) fn open_blank_window(&mut self) -> Result<WindowId, ActionError> {
+        let profile = ProfileId::new(&self.s.settings.default_profile_id);
+        self.open_blank_window_in(profile, None)
+    }
+
+    fn open_blank_window_in(
+        &mut self,
+        profile: ProfileId,
+        frame: Option<Frame>,
+    ) -> Result<WindowId, ActionError> {
+        let (id, profile) =
+            self.open_bare_window_inner(WindowKind::Main, Some(profile), frame, true);
+        let tab = self.new_tab(
+            &id,
+            NewTab {
+                profile: Some(profile),
+                ..NewTab::default()
+            },
+        )?;
+        self.activate(&tab);
+        self.out.window = Some(id.clone());
+        Ok(id)
+    }
+
     pub(super) fn open_torn_off_window(
         &mut self,
         tabs: &[TabId],
@@ -1079,12 +1104,30 @@ impl Tx<'_> {
                 ));
             }
         }
-        let id = self.open_window(
-            WindowKind::Main,
-            Some(first.profile_id.clone()),
-            None,
-            frame,
-        )?;
+        let moved: HashSet<_> = tabs.iter().collect();
+        let complete_group = self.s.groups.values().any(|group| {
+            group.window_id == source.id
+                && !group.pinned
+                && !group.tab_ids.is_empty()
+                && group.tab_ids.iter().all(|id| moved.contains(id))
+        });
+        let id = if cfg!(target_os = "macos") && (complete_group || source.blank) {
+            for tab in tabs {
+                if self.require_listed_tab(tab)?.profile_id != first.profile_id {
+                    return Err(ActionError::Invalid(
+                        "tabs in a blank window must share a profile",
+                    ));
+                }
+            }
+            self.open_blank_window_in(first.profile_id.clone(), frame)?
+        } else {
+            self.open_window(
+                WindowKind::Main,
+                Some(first.profile_id.clone()),
+                None,
+                frame,
+            )?
+        };
         if let Some(on) = source.auto_hide_tabs {
             if let Some(w) = self.window_mut(&id) {
                 w.auto_hide_tabs = Some(on);
@@ -1112,6 +1155,24 @@ impl Tx<'_> {
         window: &WindowId,
         blank: &[TabId],
     ) -> Result<(), ActionError> {
+        let moving: HashSet<_> = tabs.iter().collect();
+        let groups_before: Vec<_> = self
+            .s
+            .groups
+            .values()
+            .filter(|g| {
+                !g.pinned && !g.tab_ids.is_empty() && g.tab_ids.iter().all(|id| moving.contains(id))
+            })
+            .cloned()
+            .collect();
+        let kept_ids: HashSet<_> = groups_before.iter().map(|group| group.id.clone()).collect();
+        let splits_before: Vec<_> = self
+            .s
+            .splits
+            .values()
+            .filter(|split| split.tab_ids().iter().all(|id| moving.contains(id)))
+            .cloned()
+            .collect();
         let mut shown: Vec<TabId> = Vec::new();
         for tab in tabs {
             let t = self.require_listed_tab(tab)?;
@@ -1127,6 +1188,33 @@ impl Tx<'_> {
                 }
             }
         }
+        for group in groups_before {
+            if group
+                .tab_ids
+                .iter()
+                .all(|id| self.s.tabs.get(id).is_some_and(|t| t.window_id == *window))
+            {
+                let mut group = (*group).clone();
+                group.window_id = window.clone();
+                group.parent_id = group.parent_id.filter(|parent| kept_ids.contains(parent));
+                push_unique(&mut self.out.changes.groups, &group.id);
+                Arc::make_mut(&mut self.s.groups).insert(group.id.clone(), Arc::new(group));
+                self.out.changes.note(Topics::GROUPS, false);
+            }
+        }
+        for split in splits_before {
+            if split
+                .tab_ids()
+                .iter()
+                .all(|id| self.s.tabs.get(id).is_some_and(|t| t.window_id == *window))
+            {
+                let mut split = (*split).clone();
+                split.window_id = window.clone();
+                push_unique(&mut self.out.changes.splits, &split.id);
+                self.splits_mut().insert(split.id.clone(), Arc::new(split));
+            }
+        }
+        self.reorder_window(window);
         if let Some(first) = shown.first() {
             self.activate(first);
         }
@@ -1163,6 +1251,16 @@ impl Tx<'_> {
         profile: Option<ProfileId>,
         frame: Option<Frame>,
     ) -> (WindowId, ProfileId) {
+        self.open_bare_window_inner(kind, profile, frame, false)
+    }
+
+    fn open_bare_window_inner(
+        &mut self,
+        kind: WindowKind,
+        profile: Option<ProfileId>,
+        frame: Option<Frame>,
+        blank: bool,
+    ) -> (WindowId, ProfileId) {
         let id = self.ids.window();
         let focused = (kind != WindowKind::LittleArdia)
             .then(|| self.s.focus_order.first())
@@ -1189,11 +1287,12 @@ impl Tx<'_> {
         };
         let mut w = BrowserWindow::new(id.clone(), kind, profile_id.clone(), self.now);
         w.frame = frame;
+        w.blank = blank;
         Arc::make_mut(&mut self.s.windows).insert(id.clone(), Arc::new(w));
         Arc::make_mut(&mut self.s.window_order).push(id.clone());
         Arc::make_mut(&mut self.s.focus_order).insert(0, id.clone());
         self.note_window(&id, Topics::WINDOWS | Topics::FOCUS);
-        if kind == WindowKind::Main {
+        if kind == WindowKind::Main && !blank {
             self.adopt_parked_pins(&id, &profile_id);
         }
         (id, profile_id)
@@ -1222,6 +1321,13 @@ impl Tx<'_> {
         }
         if w.kind == WindowKind::Incognito {
             return Err(ActionError::Invalid("incognito windows keep their profile"));
+        }
+        if w.blank {
+            return if w.profile_id == *profile {
+                Ok(())
+            } else {
+                Err(ActionError::Invalid("blank windows keep their profile"))
+            };
         }
         if w.kind == WindowKind::LittleArdia {
             return self.reopen_little_in_profile(window, profile);

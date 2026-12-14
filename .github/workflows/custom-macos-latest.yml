@@ -1,0 +1,104 @@
+name: Ardia v0.2.51 Custom (Apple Silicon)
+
+on:
+  push:
+    branches: [build/v0.2.51-custom-arm64]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ardia-custom-v0251-arm64
+  cancel-in-progress: false
+
+env:
+  ARDIACORE_PREBUILT_REPO: ardia-browser/ardia
+  ARDIA_RELEASE_VERSION: '0.2.51'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/build/v0.2.51-custom-arm64'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify runner and exact engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          git merge-base --is-ancestor f42079655d356d2503d4176a6888d15741e8fd8f HEAD
+          test "$(engine/engine-key.sh --platform macos | cut -c1-12)" = 8bf28d3347ca
+          df -h "$RUNNER_TEMP"
+      - uses: ./.github/actions/rust-env
+        with:
+          cache_prefix: ardia-custom-v0251
+          lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          cache_path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          metal: 'true'
+      - name: Test ported state behavior
+        run: cargo test --locked -p ardia-state --test opener_groups --test peek_link_tabs --test tear_off --test custom_full_screen
+      - name: Test memory and calendar behavior
+        run: |
+          cargo test --locked -p ardia-app --lib custom_app_
+          cargo test --locked -p ardia-app --lib meeting_links_stay_ungrouped_even_with_a_legacy_setting
+          cargo test --locked -p ardia-app --lib open_all_keeps_meeting_and_agenda_tabs_ungrouped
+      - name: Test sidebar address field
+        run: cargo test --locked -p ardia-ui --lib sidebar_copy_precedes_bookmark_and_editing_keeps_the_address
+      - name: Build release app with official prebuilt Chromium engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-gpui-macos.sh --release --brand release --arch arm64 --strict-engine --out "$RUNNER_TEMP/ardia-build"
+      - name: Package and verify DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/ardia-build/Ardia.app"
+          plist="$app/Contents/Info.plist"
+          framework="$app/Contents/Frameworks/Chromium Framework.framework"
+          test -x "$app/Contents/MacOS/ardia"
+          test -x "$framework/Chromium Framework"
+          test ! -L "$framework"
+          for bin in "$app/Contents/MacOS/ardia" "$framework/Chromium Framework"; do
+            [[ " $(lipo -archs "$bin") " == *' arm64 '* ]]
+          done
+          test "$(plutil -extract ArdiaEngineMatch raw "$plist")" = exact
+          plutil -replace CFBundleShortVersionString -string "$ARDIA_RELEASE_VERSION" "$plist"
+          plutil -replace CFBundleDisplayName -string 'Ardia Custom' "$plist"
+          codesign --force --sign - --entitlements crates/ardia-app/resources/Ardia.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          out="$RUNNER_TEMP/ardia-artifact"
+          stage="$RUNNER_TEMP/ardia-dmg-stage"
+          mkdir -p "$out" "$stage"
+          mv "$app" "$stage/Ardia Custom.app"
+          ln -s /Applications "$stage/Applications"
+          dmg="Ardia-0.2.51-custom-arm64.dmg"
+          hdiutil create -volname "Ardia Custom 0.2.51" -srcfolder "$stage" -format UDZO "$out/$dmg"
+          hdiutil verify "$out/$dmg"
+          (cd "$out"; shasum -a 256 "$dmg" > "$dmg.sha256")
+          {
+            printf 'Source: %s\n' "$(git rev-parse HEAD)"
+            printf 'Upstream tag: v0.2.51 (f42079655d356d2503d4176a6888d15741e8fd8f)\n'
+            printf 'Engine: %s\n' "$(engine/engine-key.sh --platform macos)"
+            printf 'Architecture: arm64\nSigning: ad hoc; not notarized\n'
+          } > "$out/provenance.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Ardia-0.2.51-custom-arm64
+          path: ${{ runner.temp }}/ardia-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

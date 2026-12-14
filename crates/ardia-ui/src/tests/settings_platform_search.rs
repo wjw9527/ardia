@@ -130,31 +130,9 @@ fn linux_and_windows_settings_never_offer_mac_only_rows(cx: &mut TestAppContext)
         ));
         assert_eq!(
             hits(cx, handle, "automations.groupMeetingTabs"),
-            (true, true),
+            (false, false),
             "{cli:?}"
         );
-        assert!(on_screen(
-            cx,
-            handle,
-            Pane::Automations,
-            "setting:automations.groupMeetingTabs"
-        ));
-        let grouped = |cx: &mut TestAppContext| {
-            handle
-                .read_with(cx, |view, _| view.state.settings.auto_group_meeting_tabs)
-                .expect("open")
-        };
-        assert!(grouped(cx));
-        {
-            let mut visual = VisualTestContext::from_window(handle.into(), cx);
-            visual.run_until_parked();
-            let toggle = visual
-                .debug_bounds("toggle:groupMeetingTabs")
-                .expect("the meeting tabs toggle");
-            visual.simulate_click(toggle.center(), gpui::Modifiers::none());
-            visual.run_until_parked();
-        }
-        assert!(!grouped(cx), "{cli:?}");
     }
 }
 

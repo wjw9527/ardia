@@ -95,16 +95,26 @@ fn background_tabs_from_a_pinned_tabs_peek_open_where_its_links_do() {
 }
 
 #[test]
-fn cmd_click_groups_from_a_peek_hold_the_page_under_it_and_never_the_peek() {
+fn links_from_a_peek_join_the_existing_group_of_the_page_under_it() {
     let (mut w, win, source) = regular_window(NewTabPosition::Top);
-    set(&mut w, "cmdClickCreatesTabGroup", true);
+    let peer = w.open_tab(&win, "peer.example");
+    let original = w
+        .act(Action::CreateGroup {
+            tabs: vec![source.clone(), peer.clone()],
+            name: "Existing group".into(),
+        })
+        .group
+        .expect("manual group");
     let peeked = peek(&mut w, &win, &source);
     let child = w.open_child(&win, &peeked, "child.com", true);
     let group = w
         .state
         .group_of(child.as_str())
-        .expect("the ⌘-click made a group");
-    assert_eq!(group.tab_ids, [source, child]);
+        .expect("the child joined the existing group");
+    assert_eq!(group.id, original);
+    assert!(group.tab_ids.contains(&source));
+    assert!(group.tab_ids.contains(&peer));
+    assert!(group.tab_ids.contains(&child));
     assert!(!w.order(&win).contains(&peeked));
     check_invariants(&w.state);
 }

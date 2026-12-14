@@ -337,7 +337,7 @@ pub(crate) fn pin_home(tab: &Tab) -> &str {
 }
 
 pub(super) fn is_regular(w: Option<&Arc<BrowserWindow>>) -> bool {
-    w.is_some_and(|w| w.kind == WindowKind::Main)
+    w.is_some_and(|w| w.kind == WindowKind::Main && !w.blank)
 }
 
 fn group_depth(groups: &groups::Groups, id: &GroupId) -> usize {

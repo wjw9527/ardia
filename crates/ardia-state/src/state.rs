@@ -854,6 +854,17 @@ impl BrowserState {
             .settings
             .frame_rules(full_screen, self.auto_hides_tabs(window));
         rules.borderless_mode |= self.minimalism_in(window);
+        // Ardia Custom: hide the frame as soon as a fullscreen sidebar window is
+        // restored with auto-hide, including the first layout before any animation.
+        if full_screen
+            && self.tab_layout(window) == TabLayout::Sidebar
+            && self
+                .windows
+                .get(window)
+                .is_some_and(|w| w.kind.shows_sidebar())
+        {
+            rules.zero_when_tabs_hidden = true;
+        }
         rules.menu_bar_shown = menu_bar_shown;
         ardia_theme::layout::page_frame_inset(self.settings.page_frame as f32, rules)
     }

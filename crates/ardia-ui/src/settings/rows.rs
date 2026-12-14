@@ -1122,10 +1122,7 @@ pub const ROWS: &[Row] = &[
         .says("How long before a meeting the badge appears.")
         .keys("countdown minutes lead time next meeting start countdown now dismiss show time to next meeting")
         .when(When::Calendar, NEEDS_CALENDAR),
-    row("automations.groupMeetingTabs", Automations, "Calendar", "Group tabs for meetings", Toggle("autoGroupMeetingTabs"))
-        .says("Joining a call puts its tabs in a group.")
-        .keys("zoom meet call tab groups automatically group tabs for meetings calendar")
-        .when(When::MeetingTabs, NEEDS_CALENDAR),
+
     row("automations.liveFolders", Automations, "Live folders", "Live folders", Note)
         .explains("Right-click the sidebar and choose New Live Folder.")
         .keys("new live folder hidden refresh stack stacked pull requests group stacked pull requests completed merged closed show completed pull requests"),
@@ -1189,9 +1186,6 @@ pub const ROWS: &[Row] = &[
     row("shortcuts.splitLinkModifier", Shortcuts, "Clicks", "Open a link in split view with", Popup("splitLinkModifier", SPLIT_WITH))
         .says("Opens the link in a pane beside the page.")
         .keys("split view split screen side by side option click alt click option shift click download dia"),
-    row("shortcuts.cmdClickCreatesTabGroup", Shortcuts, "Clicks", "⌘-clicking links creates tab groups", Toggle("cmdClickCreatesTabGroup"))
-        .explains("Puts the link's background tab in a tab group with the page you clicked it on.")
-        .keys("command click cmd click control click ctrl click tab group auto group automatic grouping group tabs nested tabs background tab"),
     row("shortcuts.optShiftClickOpensInGroup", Shortcuts, "Clicks", "⌥⇧-click opens tab in group", Toggle("optShiftClickOpensInGroup"))
         .explains("Opens the tab in a group with the current tab.")
         .keys("option shift click split"),

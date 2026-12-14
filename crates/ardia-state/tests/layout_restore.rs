@@ -891,21 +891,19 @@ fn a_tab_s_container_and_custom_title_come_back() {
 }
 
 #[test]
-fn reusing_one_pin_of_an_automatic_pinned_group_is_refused_and_changes_nothing() {
+fn reusing_one_pin_of_an_existing_pinned_group_is_refused_and_changes_nothing() {
     let mut w = World::new();
     let win = w.open();
-    w.act(Action::UpdateSettings {
-        patch: ardia_state::settings::SettingsPatch::new().set("cmdClickCreatesTabGroup", true),
-        from_sync: false,
-    });
     let opener = w.open_tab(&win, "https://a.example/");
     let child = w.open_child(&win, &opener, "https://b.example/", true);
-    let group = w
-        .state
-        .group_of(child.as_str())
-        .expect("an automatic group")
-        .clone();
-    assert!(group.auto_ungroup);
+    let group_id = w
+        .act(Action::CreateGroup {
+            tabs: vec![opener.clone(), child.clone()],
+            name: "Existing group".into(),
+        })
+        .group
+        .expect("manually created group");
+    let group = w.state.group(group_id.as_str()).expect("the group").clone();
     w.act(Action::UpdateGroup {
         group: group.id.clone(),
         patch: ardia_state::actions::GroupPatch {

@@ -56,6 +56,7 @@ pub struct SleepRules {
     pub pressure: MemoryPressure,
     pub per_tick: usize,
     pub every_ms: Millis,
+    pub app_memory_budget: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,7 +104,21 @@ pub struct SleepPlan {
 }
 
 pub fn sleep_rules(settings: &Settings, system: Option<&SystemState>) -> Option<SleepRules> {
-    let system = system.filter(|_| settings.memory_saver)?;
+    let system = system?;
+    // The optional app-footprint trigger is independent of the stock loaded-tab budget.
+    if system.app_over_memory_limit {
+        return Some(SleepRules {
+            tabs: 0,
+            hidden_ms: 30_000,
+            pressure: system.memory_pressure,
+            per_tick: SLEEPS_PER_TICK,
+            every_ms: 15_000,
+            app_memory_budget: true,
+        });
+    }
+    if !settings.memory_saver {
+        return None;
+    }
     let (floor, ceiling, per_gib, hidden_ms) = match settings.memory_saver_mode {
         MemorySaverMode::Moderate => (20, 48, 2.0, 120 * MINUTE_MS),
         MemorySaverMode::Balanced => (10, 24, 1.0, 60 * MINUTE_MS),
@@ -115,6 +130,7 @@ pub fn sleep_rules(settings: &Settings, system: Option<&SystemState>) -> Option<
         pressure: system.memory_pressure,
         per_tick: SLEEPS_PER_TICK,
         every_ms,
+        app_memory_budget: false,
     };
     Some(match system.memory_pressure {
         MemoryPressure::Warning => pressured(5 * MINUTE_MS, 15_000),
@@ -127,12 +143,13 @@ pub fn sleep_rules(settings: &Settings, system: Option<&SystemState>) -> Option<
             pressure: MemoryPressure::Normal,
             per_tick: SLEEPS_PER_TICK,
             every_ms: SWEEP_EVERY_MS,
+            app_memory_budget: false,
         },
     })
 }
 
 fn seen_window_ms(rules: &SleepRules) -> Millis {
-    if rules.pressure == MemoryPressure::Normal {
+    if rules.pressure == MemoryPressure::Normal && !rules.app_memory_budget {
         rules.hidden_ms.max(RECENTLY_SEEN_MS)
     } else {
         rules.hidden_ms
@@ -162,7 +179,8 @@ pub fn sleep_veto(tab: &TabSleepFacts, now: Millis, rules: &SleepRules) -> Optio
         return Some(SleepVeto::RecentlyAudible);
     }
     let frequent_window = (rules.hidden_ms.saturating_mul(4)).max(FREQUENT_STALE_MS);
-    if tab.switches >= FREQUENT_SWITCHES
+    if !rules.app_memory_budget
+        && tab.switches >= FREQUENT_SWITCHES
         && rules.pressure == MemoryPressure::Normal
         && now - tab.last_seen_at < frequent_window
     {
@@ -215,6 +233,7 @@ pub fn unused_tabs_to_sleep(awake: &[TabSleepFacts], now: Millis, after_ms: Mill
         pressure: MemoryPressure::Normal,
         per_tick: SLEEPS_PER_TICK,
         every_ms: UNUSED_SWEEP_MS,
+        app_memory_budget: false,
     };
     let mut ordered: Vec<&TabSleepFacts> = awake.iter().collect();
     ordered.sort_by_key(|t| {
@@ -1010,17 +1029,24 @@ impl LifecycleTicker {
             } else if now_instant < self.boot_until {
                 Some(self.boot_until.saturating_duration_since(now_instant))
             } else {
-                let system = crate::system_state::current_for(coordinator.config.force_low_power);
+                let system =
+                    crate::system_state::lifecycle_sample(coordinator.config.force_low_power);
                 let now = ardia_state::store::now_ms();
                 let state = coordinator.store().snapshot();
-                coordinator.next_lifecycle_wait(&state, system, now, now_instant)
+                let wait = coordinator.next_lifecycle_wait(&state, system, now, now_instant);
+                if cfg!(target_os = "macos") {
+                    let sample = crate::system_state::APP_MEMORY_SAMPLE_INTERVAL;
+                    Some(wait.map_or(sample, |wait| wait.min(sample)))
+                } else {
+                    wait
+                }
             }
         };
         wake.wait(next_wait);
         let Some(coordinator) = self.after_min_gap(me, wake) else {
             return me.strong_count() > 0;
         };
-        let system = crate::system_state::current_for(coordinator.config.force_low_power);
+        let system = crate::system_state::lifecycle_sample(coordinator.config.force_low_power);
         let now = ardia_state::store::now_ms();
         let state = coordinator.store().snapshot();
         coordinator.note_seen_since_wake(wake, &state, now);
@@ -1741,6 +1767,13 @@ impl AppCoordinator {
         let pressure_rose = {
             let mut bridge = self.bridge.lock();
             let book = &mut bridge.lifecycle;
+            if system.app_over_memory_limit
+                && !book
+                    .system
+                    .is_some_and(|previous| previous.app_over_memory_limit)
+            {
+                book.last_sweep_at = None;
+            }
             book.system = Some(system);
             book.note_audible(playing, now);
             book.forget_missing(&state, now);
@@ -2138,6 +2171,7 @@ pub(crate) mod tests {
     fn system(gib: u64) -> SystemState {
         SystemState {
             physical_memory: gib << 30,
+            app_over_memory_limit: false,
             ..SystemState::default()
         }
     }
@@ -2190,6 +2224,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         let now = 1_000 * MINUTE_MS;
         let mut playing = facts("playing", now - 500 * MINUTE_MS);
@@ -2621,6 +2656,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         let reopened = TabSleepFacts {
             reopened_soon: true,
@@ -2699,6 +2735,22 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn custom_app_budget_sleeps_hidden_frequent_tabs_but_protects_active_media() {
+        let mut system = system(16);
+        system.app_over_memory_limit = true;
+        let rules = sleep_rules(&Settings::default(), Some(&system)).unwrap();
+        assert!(rules.app_memory_budget);
+        let now = 100 * MINUTE_MS;
+        let mut tab = facts("background", now - 45_000);
+        tab.switches = FREQUENT_SWITCHES;
+        assert_eq!(sleep_veto(&tab, now, &rules), None);
+        tab.audible = true;
+        assert_eq!(sleep_veto(&tab, now, &rules), Some(SleepVeto::Audible));
+        tab.shown = true;
+        assert_eq!(sleep_veto(&tab, now, &rules), Some(SleepVeto::Shown));
+    }
+
+    #[test]
     fn frequently_used_veto_yields_to_memory_pressure_and_extended_inactivity() {
         let now = 1_000 * MINUTE_MS;
         let normal = SleepRules {
@@ -2707,6 +2759,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: SLEEPS_PER_TICK,
             every_ms: SWEEP_EVERY_MS,
+            app_memory_budget: false,
         };
         let warning = SleepRules {
             pressure: MemoryPressure::Warning,
@@ -2851,6 +2904,7 @@ pub(crate) mod tests {
                 let mut bridge = world.app.bridge.lock();
                 bridge.lifecycle.system = Some(SystemState {
                     physical_memory: 16 << 30,
+                    app_over_memory_limit: false,
                     ..SystemState::default()
                 });
                 bridge.lifecycle.battery_saver = Some(false);
@@ -3170,6 +3224,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         world.app.sweep(&state, &awake, &rules, now);
         assert!(world.hidden.iter().all(|tab| !world.asleep(tab)));
@@ -3196,6 +3251,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         let sweep = |at: Millis, rules: &SleepRules| {
             let state = world.app.store().snapshot();
@@ -3250,6 +3306,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         let state = world.app.store().snapshot();
         let awake = world.app.awake_engine_tabs(&state);
@@ -3910,6 +3967,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         world.app.lifecycle_tick_at(steady, None, t0);
         let state = world.app.store().snapshot();
@@ -3969,6 +4027,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         world.app.lifecycle_tick_at(steady, None, t0);
         world.pump();
@@ -4010,6 +4069,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         world.app.lifecycle_tick_at(steady, None, t0);
         world.app.bridge.lock().lifecycle.tick_queued = true;
@@ -4043,6 +4103,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let battery = SystemState {
             on_battery: true,
@@ -4093,6 +4154,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let low_power = SystemState {
             low_power_mode: true,
@@ -4132,6 +4194,7 @@ pub(crate) mod tests {
         let world = World::new(17);
         let system = SystemState {
             physical_memory: 8 << 30,
+            app_over_memory_limit: false,
             ..SystemState::default()
         };
         world.app.bridge.lock().lifecycle.system = Some(system);
@@ -4164,6 +4227,7 @@ pub(crate) mod tests {
         let now = ardia_state::store::now_ms() + 16 * 60 * MINUTE_MS;
         let system = SystemState {
             physical_memory: 8 << 30,
+            app_over_memory_limit: false,
             ..SystemState::default()
         };
         world.app.bridge.lock().lifecycle.system = Some(system);
@@ -4194,6 +4258,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 8 << 30,
+            app_over_memory_limit: false,
         };
         let t0: Millis = 1_000 * UNUSED_SWEEP_MS + 10_000;
         {
@@ -4229,6 +4294,7 @@ pub(crate) mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let t0: Millis = 1_000 * UNUSED_SWEEP_MS + 10_000;
         world.app.lifecycle_tick_at(steady, None, t0);
@@ -4725,6 +4791,7 @@ pub(crate) mod tests {
             pressure: MemoryPressure::Normal,
             per_tick: 4,
             every_ms: MINUTE_MS,
+            app_memory_budget: false,
         };
         assert_eq!(
             sleep_veto(&hidden, now + MINUTE_MS / 2, &rules),

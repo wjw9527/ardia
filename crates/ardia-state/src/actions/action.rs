@@ -94,6 +94,7 @@ pub enum Action {
         url: Option<String>,
         frame: Option<Frame>,
     },
+    OpenBlankWindow,
     CloseWindow {
         window: WindowId,
     },
