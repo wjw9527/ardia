@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ardia-custom-v0251-arm64
+  group: ardia-custom-v0251-target-v1-arm64
   cancel-in-progress: false
 
 env:
@@ -39,14 +39,16 @@ jobs:
           git merge-base --is-ancestor f42079655d356d2503d4176a6888d15741e8fd8f HEAD
           test "$(engine/engine-key.sh --platform macos | cut -c1-12)" = 8bf28d3347ca
           df -h "$RUNNER_TEMP"
-      - uses: ./.github/actions/rust-env
+      - id: rust-cache
+        uses: ./.github/actions/rust-env
         with:
-          cache_prefix: ardia-custom-v0251
+          cache_prefix: ardia-custom-v0251-target-v1
           lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           cache_path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
+            target
           metal: 'true'
       - name: Test ported state behavior
         run: cargo test --locked -p ardia-state --test opener_groups --test peek_link_tabs --test tear_off --test custom_full_screen
@@ -102,3 +104,25 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Prepare compilation cache
+        if: ${{ always() && !cancelled() && steps.rust-cache.outcome == 'success' }}
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ -d target ]; then
+            find target -maxdepth 4 -type d \( -name incremental -o -name '*.dSYM' \) -prune -exec rm -rf {} +
+            python3 -I scripts/ci/gpui-cache-times.py record "$GITHUB_SHA" target/gpui-source-times.json
+            du -sh target
+          fi
+      - name: Save Cargo dependencies and compiled targets
+        if: ${{ always() && !cancelled() && steps.rust-cache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.rust-cache.outputs.key_prefix }}-main-${{ steps.rust-cache.outputs.lock }}-${{ github.run_id }}-${{ github.run_attempt }}
