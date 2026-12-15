@@ -421,7 +421,9 @@ pub fn indicator_wanted(c: &Chrome) -> bool {
         crate::content::toolbar::incognito_cue_placement(c),
         crate::content::toolbar::IncognitoCuePlacement::SidebarHeader
             | crate::content::toolbar::IncognitoCuePlacement::TabStrip
-    ) || (c.window.kind != WindowKind::Incognito && c.state.profile_order.len() >= 2)
+    ) || (!c.window.blank
+        && c.window.kind != WindowKind::Incognito
+        && c.state.profile_order.len() >= 2)
 }
 
 pub fn profile_indicator(c: &Chrome, room: f32) -> AnyElement {

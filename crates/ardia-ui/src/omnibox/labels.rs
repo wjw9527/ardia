@@ -13,6 +13,41 @@ pub fn clip_row_text(text: &str) -> String {
     clipped
 }
 
+pub(super) fn suggestion_labels_in(s: &Suggestion, dropdown: bool) -> (String, Option<String>) {
+    if !dropdown {
+        return suggestion_labels(s);
+    }
+    match s {
+        Suggestion::Page {
+            url, title, tab_id, ..
+        } => {
+            let shown = display_url(url);
+            let title = title.trim();
+            let title = if title.is_empty() || title == url.as_str() || title == shown {
+                crate::i18n::t("Untitled page")
+            } else {
+                title
+            };
+            (
+                clip_row_text(title),
+                tab_id
+                    .as_ref()
+                    .map(|_| crate::i18n::t("Switch to Tab").to_owned()),
+            )
+        }
+        Suggestion::Provider {
+            title, subtitle, ..
+        } => (
+            clip_row_text(title),
+            subtitle
+                .as_deref()
+                .filter(|subtitle| !subtitle.is_empty())
+                .map(clip_row_text),
+        ),
+        _ => suggestion_labels(s),
+    }
+}
+
 pub fn suggestion_labels(s: &Suggestion) -> (String, Option<String>) {
     match s {
         Suggestion::Page {
@@ -136,6 +171,22 @@ mod tests {
             bookmarked: false,
             visited,
         }
+    }
+
+    #[test]
+    fn custom_sidebar_labels_leave_out_the_page_url() {
+        assert_eq!(
+            suggestion_labels_in(&page("Ardia", None, true), true),
+            ("Ardia".into(), None)
+        );
+        assert_eq!(
+            suggestion_labels_in(&page("", None, true), true),
+            ("Untitled page".into(), None)
+        );
+        assert_eq!(
+            suggestion_labels_in(&page("Ardia", Some("t1"), false), true),
+            ("Ardia".into(), Some("Switch to Tab".into()))
+        );
     }
 
     #[test]

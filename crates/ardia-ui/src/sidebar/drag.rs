@@ -2095,7 +2095,11 @@ pub fn land_cross(
     cx: &mut App,
 ) {
     let moving = with_drag(window.as_str(), |s| s.moving.clone());
-    let msg = match crate::sidebar::strip_drag::release(window, &store.snapshot().focus_order) {
+    let state = store.snapshot();
+    let group = dragged_group(window.as_str())
+        .and_then(|id| state.group(id.as_str()))
+        .filter(|group| !group.pinned && group.window_id == *window);
+    let msg = match crate::sidebar::strip_drag::release(window, &state.focus_order) {
         Some(crate::sidebar::strip_drag::Release::Across(landing)) => {
             let tabs = carried(&moving, &landing.tab);
             let last = tabs.last().cloned().unwrap_or_else(|| landing.tab.clone());
@@ -2113,7 +2117,7 @@ pub fn land_cross(
             Msg::Stores(actions)
         }
         Some(crate::sidebar::strip_drag::Release::Outside { tab, at }) => Msg::TearOff {
-            tabs: carried(&moving, &tab),
+            tabs: group.map_or_else(|| carried(&moving, &tab), |group| group.tab_ids.clone()),
             at,
         },
         None => return,

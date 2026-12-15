@@ -27,6 +27,7 @@ pub fn home(command: Command) -> CommandHome {
         Undo | Redo | Cut | Copy | Paste | PasteAndMatchStyle | SelectAll => CommandHome::Platform,
         NewTab
         | NewWindow
+        | NewBlankWindow
         | NewIncognitoWindow
         | NewLittleArdia
         | ToggleOpenLinksInLittleArdia

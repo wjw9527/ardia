@@ -3,6 +3,7 @@ use crate::macros::string_enum;
 string_enum!(Command {
     NewTab = "newTab",
     NewWindow = "newWindow",
+    NewBlankWindow = "newBlankWindow",
     NewIncognitoWindow = "newIncognitoWindow",
     NewLittleArdia = "newLittleArdia",
     ToggleOpenLinksInLittleArdia = "toggleOpenLinksInLittleArdia",
@@ -400,6 +401,9 @@ pub const COMMANDS: &[CommandSpec] = &[
     spec(Command::NewWindow, "New Window")
         .symbol("macwindow")
         .keys(&["⌘N"]),
+    spec(Command::NewBlankWindow, "Blank Window")
+        .symbol("macwindow")
+        .keys(&["⌃⌘N"]),
     spec(Command::NewIncognitoWindow, "New Incognito Window")
         .symbol("eyeglasses")
         .keys(&["⇧⌘N"]),
@@ -699,7 +703,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         .window_off(),
     spec(Command::NewGroupWithTabs, "New Group with Tab")
         .symbol("folder.badge.plus")
-        .keys(&["⌃⌘N", "⌃⌘P"])
+        .keys(&["⌃⌘P"])
         .window_off(),
     spec(Command::CleanUpTabs, "Clean Up Tabs")
         .symbol("sparkles")

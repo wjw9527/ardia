@@ -1790,6 +1790,7 @@ impl AppCoordinator {
             Action::DeleteProfile { .. }
             | Action::SwitchProfile { .. }
             | Action::OpenWindow { .. }
+            | Action::OpenBlankWindow
             | Action::ReopenClosed { .. }
             | Action::RestoreClosed { .. }
             | Action::DeleteContainer { .. }
@@ -4274,7 +4275,9 @@ impl Intent {
             Action::Navigate { tab, .. } => Intent::Navigate(tab.clone()),
             Action::SetPinnedUrl { url: Some(_), .. } => Intent::NavigateIfMoved,
             Action::DuplicateTab { tab, .. } => Intent::Duplicate(tab.clone()),
-            Action::SwitchProfile { .. } | Action::OpenWindow { .. } => Intent::ShowsProfile,
+            Action::SwitchProfile { .. } | Action::OpenWindow { .. } | Action::OpenBlankWindow => {
+                Intent::ShowsProfile
+            }
             Action::ReopenClosed { .. }
             | Action::RestoreClosed { .. }
             | Action::OpenLastWindowOrNew => Intent::MayRevealProfile(

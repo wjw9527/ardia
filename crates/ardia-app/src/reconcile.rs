@@ -1401,7 +1401,6 @@ impl AppCoordinator {
                     && let Some(seq) =
                         self.defer_tab_switch(&window.id, engine_window, engine_tab, tab)
                 {
-                    self.note_front_tab(&window.id, tab);
                     self.schedule_deferred_activate(window.id.clone(), seq);
                 } else {
                     self.bridge.lock().deferred_activate.remove(&window.id);
@@ -1506,9 +1505,6 @@ impl AppCoordinator {
                     active_tab,
                     latest.as_ref(),
                 );
-                if let Some(tab) = active_tab {
-                    self.note_front_tab(window_id, tab);
-                }
                 true
             }
             Err(problem) => {

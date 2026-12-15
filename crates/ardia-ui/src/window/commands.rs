@@ -362,30 +362,6 @@ impl BrowserWindowView {
         self.settings(patch, window, cx);
     }
 
-    fn open_window_for(&self, profile: ProfileId) -> Option<ardia_state::WindowId> {
-        self.host
-            .store()
-            .dispatch(Action::OpenWindow {
-                kind: WindowKind::Main,
-                profile: Some(profile),
-                url: None,
-                frame: None,
-            })
-            .ok()
-            .and_then(|outcome| outcome.window)
-    }
-
-    fn blank_tabs_in(&self, target: &ardia_state::WindowId, keep: &[TabId]) -> Vec<TabId> {
-        self.host
-            .store()
-            .snapshot()
-            .view_tabs(target.as_str(), None)
-            .into_iter()
-            .filter(|t| t.url.is_empty() && !t.is_pinned() && !keep.contains(&t.id))
-            .map(|t| t.id.clone())
-            .collect()
-    }
-
     pub(crate) fn move_group_to_window(
         &mut self,
         group: ardia_state::GroupId,
@@ -393,28 +369,20 @@ impl BrowserWindowView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(found) = self.state.group(group.as_str()).cloned() else {
+        let Some(found) = self.state.group(group.as_str()) else {
             return;
         };
-        let fresh = target.is_none();
-        let Some(target) = target.or_else(|| self.open_window_for(found.profile_id.clone())) else {
-            return;
+        let action = match target {
+            Some(target) => Action::MoveGroupToWindow {
+                group,
+                window: target,
+            },
+            None => Action::TearOffTabs {
+                tabs: found.tab_ids.clone(),
+                frame: None,
+            },
         };
-        let blank = if fresh {
-            self.blank_tabs_in(&target, &found.tab_ids)
-        } else {
-            Vec::new()
-        };
-        self.host.dispatch(Action::MoveGroupToWindow {
-            group,
-            window: target,
-        });
-        if !blank.is_empty() {
-            self.host.dispatch(Action::CloseTabs {
-                tabs: blank,
-                last_closes_window: false,
-            });
-        }
+        self.host.dispatch(action);
         self.on_store(ardia_state::Topics::ALL, window, cx);
     }
 
@@ -851,6 +819,7 @@ impl BrowserWindowView {
                 ),
                 _ => self.open_window(WindowKind::Main, window, cx),
             },
+            Command::NewBlankWindow => self.dispatch(Action::OpenBlankWindow, window, cx),
             Command::NewIncognitoWindow => self.open_window(WindowKind::Incognito, window, cx),
             Command::NewLittleArdia => self.open_window(WindowKind::LittleArdia, window, cx),
             Command::ReopenClosedTab => self.dispatch(

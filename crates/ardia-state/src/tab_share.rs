@@ -21,7 +21,7 @@ pub fn has_own_or_shared_page(t: &Tab) -> bool {
 fn keeps_tabs(s: &BrowserState, id: &WindowId) -> bool {
     s.windows
         .get(id)
-        .is_some_and(|w| w.kind == WindowKind::Main)
+        .is_some_and(|w| w.kind == WindowKind::Main && !w.blank)
 }
 
 pub struct SharedTabs {
@@ -68,7 +68,7 @@ pub fn shared_tabs_in(s: &BrowserState, window: &WindowId) -> SharedTabs {
 }
 
 pub fn shared_view(s: &BrowserState, window: &WindowId) -> Option<SharedTabs> {
-    shares_tabs(s).then(|| shared_tabs_in(s, window))
+    (shares_tabs(s) && keeps_tabs(s, window)).then(|| shared_tabs_in(s, window))
 }
 
 pub fn open_tabs_by_use<'a>(
@@ -100,13 +100,13 @@ pub fn tabs_handed_over(s: &BrowserState, window: &WindowId) -> Vec<TabId> {
     let Some(w) = s.windows.get(window) else {
         return Vec::new();
     };
-    if !shares_tabs(s) || w.kind != WindowKind::Main || heir_window(s, window).is_none() {
+    if !shares_tabs(s) || !keeps_tabs(s, window) || heir_window(s, window).is_none() {
         return Vec::new();
     }
     let held: HashSet<&ProfileId> = s
         .windows
         .values()
-        .filter(|o| o.id != *window && o.kind == WindowKind::Main)
+        .filter(|o| o.id != *window && o.kind == WindowKind::Main && !o.blank)
         .flat_map(|o| o.tab_ids.iter().filter_map(|t| s.tabs.get(t)))
         .map(|t| &t.profile_id)
         .filter(|p| !p.is_incognito())

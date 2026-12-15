@@ -18,7 +18,7 @@ impl Tx<'_> {
         {
             return Err(ActionError::Invalid(NewTab::PROFILE_MOVED));
         }
-        let profile = if w.kind == WindowKind::Incognito {
+        let profile = if w.kind == WindowKind::Incognito || w.blank {
             w.profile_id.clone()
         } else {
             spec.profile
@@ -339,6 +339,11 @@ impl Tx<'_> {
         let target = self.require_window(window)?;
         if !target.kind.has_tabs() {
             return Err(ActionError::Invalid("this window doesn't hold tabs"));
+        }
+        if target.blank && tab.profile_id != target.profile_id {
+            return Err(ActionError::Invalid(
+                "tabs in a blank window must share a profile",
+            ));
         }
         if target.kind == WindowKind::Incognito && !tab.profile_id.is_incognito()
             || (tab.profile_id.is_incognito() && target.id != tab.window_id)

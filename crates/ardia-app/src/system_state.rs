@@ -36,6 +36,7 @@ pub struct SystemState {
     pub low_power_mode: bool,
     pub memory_pressure: MemoryPressure,
     pub physical_memory: u64,
+    pub app_over_memory_limit: bool,
 }
 
 pub const LOW_POWER_TEST_KEY: &str = "lowPowerMode";
@@ -61,6 +62,7 @@ pub fn read() -> SystemState {
                 mac::sysctl_number(c"kern.memorystatus_vm_pressure_level").unwrap_or(1),
             ),
             physical_memory: mac::physical_memory(),
+            app_over_memory_limit: false,
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -200,6 +202,37 @@ fn current_for_hub(hub: Option<&WatchHub>, force_low_power: bool) -> SystemState
     state
 }
 
+pub const APP_MEMORY_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(15);
+
+#[cfg(any(target_os = "macos", test))]
+fn app_memory_limit_bytes(mib: Option<i64>) -> u64 {
+    mib.and_then(|mib| u64::try_from(mib).ok())
+        .filter(|mib| *mib > 0)
+        .and_then(|mib| mib.checked_mul(1 << 20))
+        .unwrap_or(8 << 30)
+}
+
+// Sample only on the background lifecycle worker. Ordinary reads remain event-driven.
+pub fn lifecycle_sample(force_low_power: bool) -> SystemState {
+    let state = current_for(force_low_power);
+    #[cfg(target_os = "macos")]
+    {
+        static SAMPLE: Mutex<Option<(std::time::Instant, bool)>> = Mutex::new(None);
+        let mut sample = SAMPLE.lock();
+        if sample.is_none_or(|(at, _)| at.elapsed() >= APP_MEMORY_SAMPLE_INTERVAL) {
+            let over = crate::child_cpu::application_memory_footprint()
+                .is_some_and(|bytes| bytes > mac::configured_app_memory_limit());
+            *sample = Some((std::time::Instant::now(), over));
+        }
+        SystemState {
+            app_over_memory_limit: sample.is_some_and(|(_, over)| over),
+            ..state
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    state
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::{CStr, c_char, c_void};
@@ -224,6 +257,10 @@ mod mac {
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
         fn CFRelease(value: CfRef);
+        fn CFPreferencesCopyAppValue(key: CfRef, application: CfRef) -> CfRef;
+        fn CFGetTypeID(value: CfRef) -> usize;
+        fn CFNumberGetTypeID() -> usize;
+        fn CFNumberIsFloatType(value: CfRef) -> bool;
         fn CFArrayGetCount(array: CfRef) -> isize;
         fn CFArrayGetValueAtIndex(array: CfRef, index: isize) -> CfRef;
         fn CFDictionaryGetValue(dictionary: CfRef, key: CfRef) -> CfRef;
@@ -250,6 +287,27 @@ mod mac {
 
     fn cf_string(text: &CStr) -> Option<Owned> {
         Owned::new(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })
+    }
+
+    pub(super) fn configured_app_memory_limit() -> u64 {
+        const NUMBER_SINT64: isize = 4;
+        static LIMIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        *LIMIT.get_or_init(|| {
+            let value = (|| {
+                let key = cf_string(c"ACAppMemoryLimitMiB")?;
+                let application = cf_string(c"com.ardia.browser")?;
+                let number =
+                    Owned::new(unsafe { CFPreferencesCopyAppValue(key.0, application.0) })?;
+                let mut result = 0i64;
+                let valid = unsafe {
+                    CFGetTypeID(number.0) == CFNumberGetTypeID()
+                        && !CFNumberIsFloatType(number.0)
+                        && CFNumberGetValue(number.0, NUMBER_SINT64, (&raw mut result).cast())
+                };
+                valid.then_some(result)
+            })();
+            super::app_memory_limit_bytes(value)
+        })
     }
 
     fn rust_string(text: CfRef) -> Option<String> {
@@ -532,6 +590,7 @@ mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let hub = WatchHub::new(initial);
         hub.active.store(true, Ordering::Release);
@@ -581,6 +640,7 @@ mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let hub = Arc::new(WatchHub::new(base));
         hub.active.store(true, Ordering::Release);
@@ -631,6 +691,7 @@ mod tests {
             low_power_mode: false,
             memory_pressure: MemoryPressure::Normal,
             physical_memory: 16 << 30,
+            app_over_memory_limit: false,
         };
         let transitioned = SystemState {
             on_battery: true,
@@ -649,4 +710,14 @@ mod tests {
         assert!(hub.active.load(Ordering::Acquire));
         assert_eq!(*hub.state.lock(), transitioned);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn custom_app_memory_limit_defaults_to_eight_gib() {
+    assert_eq!(app_memory_limit_bytes(None), 8 << 30);
+    assert_eq!(app_memory_limit_bytes(Some(0)), 8 << 30);
+    assert_eq!(app_memory_limit_bytes(Some(-1)), 8 << 30);
+    assert_eq!(app_memory_limit_bytes(Some(i64::MAX)), 8 << 30);
+    assert_eq!(app_memory_limit_bytes(Some(4096)), 4 << 30);
 }

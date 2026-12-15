@@ -313,7 +313,7 @@ fn the_shown_tabs_native_menu_matches_the_old_reference_dump(cx: &mut TestAppCon
         "Move to [arrow.up.forward.square] ›",
         "  Top Apps [square.grid.2x2]",
         "  ---",
-        "  New Group [folder.badge.plus] ⌃⌘N",
+        "  New Group [folder.badge.plus] ⌃⌘P",
         "  ---",
         "  Profile [person] ›",
         &format!("    {profile} ✓ (off)"),

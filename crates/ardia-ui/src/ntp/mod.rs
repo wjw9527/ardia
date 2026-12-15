@@ -173,7 +173,7 @@ pub fn hero_geometry(c: &Chrome, page: Rect, has_results: bool) -> NtpGeometry {
         page.h
     };
     let available = room - panel_height(c, Hero, 0.0);
-    let mut top = available - list_height(c, Hero, 1);
+    let mut top = available - list_height(c, Hero, 1, false);
     if incognito && top < HEADING_ICON_HEIGHT {
         let fits_title = !has_results && available >= HEADING_ICON_HEIGHT;
         top = if fits_title { HEADING_ICON_HEIGHT } else { 0.0 };

@@ -537,7 +537,10 @@ fn field_accessories(
     pressed: Option<&'static str>,
 ) -> Option<AnyElement> {
     let shown = crate::content::toolbar::sidebar_field_extensions_shown(c, hovered);
-    let room = field_accessory_room(c.layout.sidebar_width, buttons);
+    let mut room = field_accessory_room(c.layout.sidebar_width, buttons);
+    if buttons.is_some_and(|buttons| buttons.page) && c.state.settings.show_bookmarks {
+        room = (room - FIELD_CONTROL_BOX).max(0.0);
+    }
     let extensions = crate::content::toolbar::sidebar_field_accessories(c, shown, room, pressed)?;
     Some(
         div()
@@ -789,10 +792,20 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
     );
     let mut trailing = Vec::new();
     if shown.page {
-        let bookmarks = c.state.settings.show_bookmarks;
-        let bookmarked = bookmarks && crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
-        trailing.push(if bookmarks {
-            field_control(
+        trailing.push(field_control(
+            c,
+            "field-copy",
+            Icon::Link,
+            false,
+            crate::content::find_bar::with_shortcut(
+                "Copy URL",
+                crate::keybindings::hint(c.state, "copyUrl"),
+            ),
+            Msg::command("copyUrl"),
+        ));
+        if c.state.settings.show_bookmarks {
+            let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
+            trailing.push(field_control(
                 c,
                 "field-bookmark",
                 if bookmarked {
@@ -810,20 +823,8 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     crate::keybindings::hint(c.state, "bookmarkPage"),
                 ),
                 Msg::command("bookmarkPage"),
-            )
-        } else {
-            field_control(
-                c,
-                "field-copy",
-                Icon::Link,
-                false,
-                crate::content::find_bar::with_shortcut(
-                    "Copy URL",
-                    crate::keybindings::hint(c.state, "copyUrl"),
-                ),
-                Msg::command("copyUrl"),
-            )
-        });
+            ));
+        }
     }
     if shown.site_controls {
         trailing.push(field_control(
@@ -1398,7 +1399,7 @@ pub(crate) fn page_active<'a>(
 }
 
 fn paging_index(c: &Chrome) -> Option<usize> {
-    if c.window.kind == WindowKind::Incognito {
+    if c.window.blank || c.window.kind == WindowKind::Incognito {
         return None;
     }
     c.state
@@ -2103,7 +2104,14 @@ pub fn sidebar_body(c: &Chrome) -> AnyElement {
     } else {
         0.0
     };
-    let page_height = (c.layout.height - c.layout.header - field - footer_height(c)).max(0.0);
+    const LOCAL_LABEL_HEIGHT: f32 = 28.0;
+    let label = if c.window.blank {
+        LOCAL_LABEL_HEIGHT
+    } else {
+        0.0
+    };
+    let page_height =
+        (c.layout.height - c.layout.header - field - label - footer_height(c)).max(0.0);
     let frames = Frames::for_motion(pager_moving, footer_moving(&window_key, now));
     let swipe: SwipeHandler = std::rc::Rc::new(swipe_handler(c, c.layout.sidebar_width));
     let surface = c;
@@ -2133,6 +2141,21 @@ pub fn sidebar_body(c: &Chrome) -> AnyElement {
         .child(stray_gestures(window_key, swipe))
         .child(header(c))
         .when(arc, |this| this.child(address_field(c)))
+        .when(c.window.blank, |body| {
+            body.child(
+                div()
+                    .debug_selector(|| "blank-window-label".into())
+                    .flex_none()
+                    .h(px(LOCAL_LABEL_HEIGHT))
+                    .flex()
+                    .items_center()
+                    .pl(px(8.0))
+                    .text_color(c.p.text_secondary)
+                    .text_size(px(crate::primitives::tokens::type_size::body()))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(crate::i18n::t("This Window")),
+            )
+        })
         .child(pages(c, position, index, page_height))
         .children(footer(c, position))
         .child(frames)
@@ -2184,6 +2207,7 @@ pub fn floating_sidebar(
             radius,
             keep_active: keep_vibrancy_active,
             painted: painted_backdrop,
+            rim: false,
         },
         sidebar_body(c),
     )

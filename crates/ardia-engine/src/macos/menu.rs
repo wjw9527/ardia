@@ -395,6 +395,9 @@ pub fn dia_menu_bar(context: &MenuContext) -> MenuBar {
                 .key("t", OPT | CMD)
                 .item(),
             command("New Window", "newWindow").key("n", CMD).item(),
+            command("Blank Window", "newBlankWindow")
+                .key("n", CTRL | CMD)
+                .item(),
             command("New Incognito Window", "newIncognitoWindow")
                 .key("n", SHIFT | CMD)
                 .item(),
@@ -777,7 +780,7 @@ pub fn dia_menu_bar(context: &MenuContext) -> MenuBar {
             .item(),
         command("Duplicate", "duplicateTab").item(),
         command("New Group with Tab", "newGroupWithTabs")
-            .key("n", CTRL | CMD)
+            .key("p", CTRL | CMD)
             .item(),
         command("Close Group", "closeTabGroup")
             .key("w", CTRL | CMD)
@@ -1117,6 +1120,14 @@ mod tests {
         let commands = bar.commands();
         let find = |id: &str| commands.iter().find(|c| c.command == id).copied().unwrap();
         assert_eq!(find("newTab").shortcut, Some(Shortcut::new("t", CMD)));
+        assert_eq!(
+            find("newBlankWindow").shortcut,
+            Some(Shortcut::new("n", CTRL | CMD))
+        );
+        assert_eq!(
+            find("newGroupWithTabs").shortcut,
+            Some(Shortcut::new("p", CTRL | CMD))
+        );
         assert_eq!(
             find("newIncognitoWindow").shortcut,
             Some(Shortcut::new("n", SHIFT | CMD))

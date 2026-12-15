@@ -4655,6 +4655,7 @@ pub fn strip_peek(c: &Chrome, controls: Vec<AnyElement>, surface: StripPeekSurfa
                         radius,
                         keep_active: surface.keep_active,
                         painted: surface.painted,
+                        rim: true,
                     },
                     div()
                         .absolute()

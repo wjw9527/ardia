@@ -99,6 +99,7 @@ pub struct FloatingCard {
     pub radius: f32,
     pub keep_active: bool,
     pub painted: Option<PanelFallback>,
+    pub rim: bool,
 }
 
 pub fn floating_card(
@@ -114,6 +115,7 @@ pub fn floating_card(
         radius,
         keep_active,
         painted,
+        rim,
     } = card;
     shell
         .absolute()
@@ -131,7 +133,7 @@ pub fn floating_card(
                 .painted(painted),
         )
         .child(body)
-        .child(panel_rim(look, radius))
+        .when(rim, |shell| shell.child(panel_rim(look, radius)))
 }
 
 pub const UNMEASURED_HEIGHT: f32 = 120.0;

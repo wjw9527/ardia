@@ -414,7 +414,13 @@ pub fn panel_layer(
     }
     let now = motion_clock::now();
     let room = view::list_room(c, variant);
-    let target_list = view::list_height(c, variant, panel.result.items.len()).min(room);
+    let target_list = view::list_height(
+        c,
+        variant,
+        panel.result.items.len(),
+        panel.new_tab.is_some(),
+    )
+    .min(room);
     let (shown, list_height, look_list, moving, ghost) = PANELS.with(|panels| {
         let mut panels = panels.borrow_mut();
         let m = panels.entry(key.clone()).or_insert_with(|| PanelMotion {

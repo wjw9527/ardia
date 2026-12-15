@@ -557,7 +557,10 @@ impl CommandPanel {
     }
 
     pub fn previewing(&self) -> bool {
-        self.selected_index() > 0 && !self.idle()
+        self.selected_index() > 0
+            && !self.idle()
+            && !(self.variant == Variant::Dropdown
+                && matches!(self.chosen(), Some(Suggestion::Page { .. })))
     }
 
     pub fn is_clean(&self, cx: &gpui::App) -> bool {

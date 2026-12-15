@@ -23,7 +23,7 @@ use crate::msg::Msg;
 use crate::omnibox::frame::{
     Frame, UrlAnchor, Variant, centred_frame, dropdown_frame, field_frame_for,
 };
-use crate::omnibox::labels::{destination_label, removable_url, row_hint, suggestion_labels};
+use crate::omnibox::labels::{destination_label, removable_url, row_hint};
 use crate::omnibox::pulse::{
     FILL_DARK, FILL_LIGHT, REST, RING_DARK, RING_LIGHT, RING_WIDTH, RISE_MS, SETTLE_MS, pulse_ink,
     scope_brand_color,
@@ -90,7 +90,19 @@ pub const LIST_BELOW: f32 = 2.0;
 pub const DROPDOWN_LIST_BELOW: f32 = 6.0;
 pub const ROW_HEIGHT: f32 = 36.0;
 pub const ROW_GAP_Y: f32 = 2.0;
-const ROW_PITCH: f32 = ROW_HEIGHT + 2.0 * ROW_GAP_Y;
+const CUSTOM_ROW_HEIGHT: f32 = 42.0;
+
+fn row_height(variant: Variant, new_tab: bool) -> f32 {
+    if new_tab || variant == Variant::Dropdown {
+        CUSTOM_ROW_HEIGHT
+    } else {
+        ROW_HEIGHT
+    }
+}
+
+fn row_pitch(variant: Variant, new_tab: bool) -> f32 {
+    row_height(variant, new_tab) + 2.0 * ROW_GAP_Y
+}
 pub const ROW_RADIUS: f32 = 8.0;
 pub const ROW_PAD_X: f32 = 13.0;
 pub const ROW_GAP: f32 = 11.0;
@@ -497,8 +509,17 @@ fn static_field(c: &Chrome, variant: Variant) -> AnyElement {
         .into_any_element()
 }
 
-fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
-    let (title, accessory) = suggestion_labels(s);
+fn row_title(c: &Chrome, s: &Suggestion, style: RowStyle, switch_icon: bool) -> AnyElement {
+    let (title, accessory) =
+        super::labels::suggestion_labels_in(s, style.variant == Variant::Dropdown);
+    let accessory = if switch_icon { None } else { accessory };
+    let size = if (style.variant == Variant::Dropdown || style.new_tab)
+        && matches!(s, Suggestion::Page { .. } | Suggestion::Provider { .. })
+    {
+        font_panel()
+    } else {
+        font_title()
+    };
     div()
         .flex_shrink(1.)
         .min_w_0()
@@ -506,7 +527,7 @@ fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
         .flex()
         .items_center()
         .whitespace_nowrap()
-        .text_size(px(font_title()))
+        .text_size(px(size))
         .child(
             div()
                 .flex_shrink(0.)
@@ -528,6 +549,12 @@ fn row_title(c: &Chrome, s: &Suggestion) -> AnyElement {
         .into_any_element()
 }
 
+#[derive(Clone, Copy)]
+struct RowStyle {
+    variant: Variant,
+    new_tab: bool,
+}
+
 fn suggestion_row(
     c: &Chrome,
     index: usize,
@@ -535,7 +562,16 @@ fn suggestion_row(
     selected: bool,
     trailing: Option<String>,
     live: bool,
+    style: RowStyle,
 ) -> AnyElement {
+    let switch_icon = style.new_tab
+        && matches!(
+            s,
+            Suggestion::Page {
+                tab_id: Some(_),
+                ..
+            }
+        );
     let hint = trailing.or_else(|| row_hint(s));
     let removable = live && removable_url(Some(s)).is_some();
     let group = SharedString::from(format!("suggestion-row-{index}"));
@@ -543,7 +579,7 @@ fn suggestion_row(
     let pick = c.emit.clone();
     let remove = c.emit.clone();
     let remove_shown = removable;
-    let spoken = match suggestion_labels(s) {
+    let spoken = match super::labels::suggestion_labels_in(s, style.variant == Variant::Dropdown) {
         (title, Some(accessory)) => format!("{title} \u{2014} {accessory}"),
         (title, None) => title,
     };
@@ -567,7 +603,7 @@ fn suggestion_row(
         .aria_selected(selected)
         .debug_selector(move || format!("suggestion-{index}"))
         .group(group.clone())
-        .h(px(ROW_HEIGHT))
+        .h(px(row_height(style.variant, style.new_tab)))
         .my(px(ROW_GAP_Y))
         .rounded(px(ROW_RADIUS))
         .px(px(ROW_PAD_X))
@@ -584,7 +620,7 @@ fn suggestion_row(
             })
         })
         .child(suggestion_icon(c, s, c.p.text_secondary))
-        .child(row_title(c, s))
+        .child(row_title(c, s, style, switch_icon))
         .child(div().flex_1())
         .when_some(parsed_hint, |this, (label, has_tab)| {
             this.child(
@@ -613,6 +649,18 @@ fn suggestion_row(
                                 .child(SharedString::new_static("\u{21e5}")),
                         )
                     }),
+            )
+        })
+        .when(switch_icon, |this| {
+            this.child(
+                div()
+                    .debug_selector(move || format!("suggestion-switch-tab-{index}"))
+                    .flex_none()
+                    .size(px(ROW_ICON_BOX))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(Icon::ArrowUpRight, ROW_ICON, c.p.text_secondary)),
             )
         })
         .when(remove_shown, |this| {
@@ -655,11 +703,11 @@ pub fn list_below(variant: Variant) -> f32 {
     }
 }
 
-pub fn list_height(c: &Chrome, variant: Variant, rows: usize) -> f32 {
+pub fn list_height(c: &Chrome, variant: Variant, rows: usize, new_tab: bool) -> f32 {
     if rows == 0 {
         0.0
     } else {
-        rows as f32 * snap(c, ROW_PITCH) + snap(c, list_below(variant))
+        rows as f32 * snap(c, row_pitch(variant, new_tab)) + snap(c, list_below(variant))
     }
 }
 
@@ -680,19 +728,26 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
         return None;
     }
     let dropdown = variant == Variant::Dropdown;
+    let new_tab = panel.new_tab.is_some();
+    let style = RowStyle { variant, new_tab };
     let selected = panel.selected_index();
     let trailing = panel.tab_scope_hint();
     let live = super::motion::live();
     let shown = panel.result.items.len();
     let rows_in = look.as_ref().and_then(|l| l.rows_in);
     let height = look.as_ref().map_or_else(
-        || list_height(c, variant, shown).min(list_room(c, variant)),
+        || list_height(c, variant, shown, new_tab).min(list_room(c, variant)),
         |look| look.height,
     );
     if live && (panel.scroll.bounds().size.height - px(height)).abs() > gpui::px(0.01) {
         panel.scroll.scroll_to_item(selected);
     }
-    let slot = |row: AnyElement| div().flex_none().h(px(ROW_PITCH)).child(row);
+    let slot = |row: AnyElement| {
+        div()
+            .flex_none()
+            .h(px(row_pitch(variant, new_tab)))
+            .child(row)
+    };
     let list = div()
         .id("command-suggestions")
         .debug_selector(|| "command-suggestions-viewport".into())
@@ -714,6 +769,7 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
                 index == selected,
                 (index == 0).then(|| trailing.clone()).flatten(),
                 live,
+                style,
             );
             match rows_in {
                 Some((from, alpha)) if index >= from => slot(row).opacity(alpha),
@@ -722,7 +778,8 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
         }))
         .when_some(look.as_ref(), |this, look| {
             this.children(look.rows_out.iter().enumerate().map(|(at, s)| {
-                slot(suggestion_row(c, shown + at, s, false, None, false)).opacity(look.out_alpha)
+                slot(suggestion_row(c, shown + at, s, false, None, false, style))
+                    .opacity(look.out_alpha)
             }))
         });
     Some(list.into_any_element())
@@ -730,14 +787,11 @@ fn suggestion_list(c: &Chrome, panel: &CommandPanel, variant: Variant) -> Option
 
 fn add_chip(c: &Footer, compact: bool) -> AnyElement {
     let p = c.look.p;
-    let glass = c.look.glass;
     let emit = c.emit.clone();
-    let group = SharedString::new_static("command-add-chip");
     div()
         .id("command-add")
         .a11y_button("Open a tab or file")
         .debug_selector(|| "command-add".into())
-        .group(group.clone())
         .relative()
         .flex_none()
         .h(px(CHIP_HEIGHT))
@@ -753,21 +807,8 @@ fn add_chip(c: &Footer, compact: bool) -> AnyElement {
         .flex()
         .items_center()
         .cursor_pointer()
-        .when(glass, |this| {
-            this.child(native_glass(
-                c,
-                group.clone(),
-                CHIP_HEIGHT / 2.0,
-                GlassStates::TILE,
-            ))
-            .active(move |style| style.bg(p.toolbar_pressed))
-        })
-        .when(!glass, |this| {
-            this.border(px(1.))
-                .border_color(p.chip_border)
-                .hover(move |style| style.bg(p.row_hover))
-                .active(move |style| style.bg(p.toolbar_pressed))
-        })
+        .hover(move |style| style.bg(p.row_hover))
+        .active(move |style| style.bg(p.toolbar_pressed))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |event, window, cx| {
             emit.send(
@@ -1248,6 +1289,14 @@ fn add_menu(c: &Chrome, at: gpui::Point<gpui::Pixels>) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_address_suggestion_rows_are_42_points() {
+        assert_eq!(row_height(Variant::Floating, true), 42.0);
+        assert_eq!(row_height(Variant::Dropdown, false), 42.0);
+        assert_eq!(row_height(Variant::Panel, false), 36.0);
+        assert_eq!(row_pitch(Variant::Dropdown, false), 46.0);
+    }
 
     #[test]
     fn field_rows_and_fonts_follow_the_old_tokens() {

@@ -365,7 +365,8 @@ fn mark(
 }
 
 pub fn dots_shown(c: &Chrome) -> bool {
-    c.state.settings.show_profile_dots
+    !c.window.blank
+        && c.state.settings.show_profile_dots
         && !crate::sidebar::header::minimal_parts_hidden(c)
         && !ardia_theme::theme_look::hides("profile")
         && c.state.profile_order.len() > 1

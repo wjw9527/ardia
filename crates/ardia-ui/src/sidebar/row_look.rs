@@ -354,7 +354,13 @@ impl Hairline {
 }
 
 pub fn row_fill(c: &Chrome, active: bool, selected: bool) -> RowFill {
-    row_fill_for(c.look, quiet(c), active, selected)
+    let mut fill = row_fill_for(c.look, quiet(c), active, selected);
+    if active {
+        fill.rest = fill.rest.map(|color| color.opacity(0.8));
+        fill.border = None;
+        fill.glow = false;
+    }
+    fill
 }
 
 pub fn row_fill_for(look: &Look, quiet: bool, active: bool, selected: bool) -> RowFill {
