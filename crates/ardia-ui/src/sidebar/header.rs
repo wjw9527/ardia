@@ -753,6 +753,7 @@ fn header_tools(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     )
                     .square(TOOLS_PLATE, TOOLS_RADIUS)
                     .glyph(TOOLS_GLYPH)
+                    .color(p.icon.opacity(super::NAV_ICON_OPACITY))
                     .tooltip(
                         with_shortcut("Hide Tabs", hint(c.state, "toggleSidebar")),
                         p,
@@ -787,7 +788,10 @@ fn header_tools(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     tab: Arc::clone(tab),
                     history,
                     place,
-                    ink,
+                    ink: crate::content::toolbar::ToolbarInk {
+                        icon: ink.icon.opacity(super::NAV_ICON_OPACITY),
+                        ..ink
+                    },
                     hint: hint(c.state, command),
                     p: *p,
                     emit: c.emit.clone(),

@@ -85,7 +85,7 @@ pub const DOCKED_ROW_PAD: f32 = 6.0;
 pub const DOCKED_LIST_PAD: f32 = 24.0;
 pub const TILES_TO_LIST: f32 = 6.0;
 pub const DOCKED_TILES_GAP: f32 = 6.0;
-pub const FIELD_BORDER: f32 = 0.5;
+pub(crate) const NAV_ICON_OPACITY: f32 = 0.72;
 pub const FIELD_PLACEHOLDER: &str = "Search or enter address";
 pub const FIELD_CONTROL_BOX: f32 = 24.0;
 pub const FIELD_CONTROL_INSET: f32 = (ARC_FIELD_ROW - FIELD_CONTROL_BOX) / 2.0;
@@ -413,8 +413,6 @@ fn address_field(c: &Chrome) -> AnyElement {
                 } else {
                     p.pinned_resting
                 })
-                .border(px(FIELD_BORDER))
-                .border_color(p.pinned_resting_stroke)
                 .hover(move |style| style.bg(p.tab_hover))
             }
         })
@@ -570,7 +568,7 @@ pub(crate) fn field_accessory_room(sidebar_width: f32, buttons: Option<FieldButt
         }
     };
     let field_width = field_load_width(sidebar_width);
-    (field_width - 2.0 * FIELD_BORDER - chrome - field_address_reserve(field_width)).max(0.0)
+    (field_width - chrome - field_address_reserve(field_width)).max(0.0)
 }
 
 fn field_actions_container(
@@ -643,13 +641,12 @@ fn field_actions_container(
 }
 
 fn field_load(c: &Chrome, tab: &ardia_state::tabs::Tab) -> AnyElement {
-    let border = if c.look.glass { 0.0 } else { FIELD_BORDER };
     let width = field_load_width(c.layout.sidebar_width);
     div()
         .debug_selector(|| "sidebar-field-load".into())
         .absolute()
-        .top(px(-border))
-        .left(px(-border))
+        .top_0()
+        .left_0()
         .w(px(width))
         .h(px(ARC_FIELD_ROW))
         .child(crate::content::load_fill::FieldLoadFill {
@@ -771,7 +768,7 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     .truncate()
                     .text_size(px(crate::primitives::tokens::type_size::body()))
                     .font_weight(gpui::FontWeight::MEDIUM)
-                    .text_color(p.text)
+                    .text_color(p.text.opacity(0.78))
                     .child(SharedString::from(host)),
             )
             .child(
@@ -784,8 +781,12 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                         this.debug_selector(|| "url-trail-shown".into())
                     })
                     .child(
-                        crate::primitives::fade_label::fade_label(trail, p.text_secondary, 13.0)
-                            .fade_width(FIELD_TRAIL_FADE),
+                        crate::primitives::fade_label::fade_label(
+                            trail,
+                            p.text_secondary.opacity(0.88),
+                            13.0,
+                        )
+                        .fade_width(FIELD_TRAIL_FADE),
                     ),
             )
             .into_any_element(),

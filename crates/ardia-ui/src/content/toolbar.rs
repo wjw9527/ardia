@@ -1866,6 +1866,13 @@ fn pane_bar(c: &Chrome, pane: PaneBar, feed: &ToolbarFeed) -> AnyElement {
         folded |= plan.navigation_left.is_some();
     }
     if sidebar_toggle {
+        let icon = tabs_toggle_icon(c.state, window_id);
+        let color = match icon {
+            Icon::SidebarLeft | Icon::SidebarRight => {
+                bar.ink.icon.opacity(crate::sidebar::NAV_ICON_OPACITY)
+            }
+            _ => bar.ink.icon,
+        };
         let tip = crate::content::find_bar::with_shortcut(
             if tabs_shown { "Hide Tabs" } else { "Show Tabs" },
             crate::keybindings::hint(c.state, "toggleSidebar"),
@@ -1881,10 +1888,10 @@ fn pane_bar(c: &Chrome, pane: PaneBar, feed: &ToolbarFeed) -> AnyElement {
                     crate::onboarding::tour::Anchor::SidebarButton,
                 ))
                 .child(
-                    IconButton::new("toolbar-sidebar", tabs_toggle_icon(c.state, window_id), c.p)
+                    IconButton::new("toolbar-sidebar", icon, c.p)
                         .square(row.button, row.button_radius)
                         .glyph(toolbar::GLYPH)
-                        .color(bar.ink.icon)
+                        .color(color)
                         .fills(bar.ink.hover, bar.ink.pressed)
                         .tooltip(tip, c.p)
                         .on_click(c.emit.click(Msg::command("toggleSidebar"))),
