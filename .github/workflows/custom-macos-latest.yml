@@ -82,23 +82,28 @@ jobs:
           done
           test "$(plutil -extract ArdiaEngineMatch raw "$plist")" = exact
           plutil -replace CFBundleShortVersionString -string "$ARDIA_RELEASE_VERSION" "$plist"
-          plutil -replace CFBundleDisplayName -string 'Ardia Custom' "$plist"
+          plutil -replace CFBundleIdentifier -string com.ardia.browser "$plist"
+          plutil -replace CFBundleName -string Ardia "$plist"
+          plutil -replace CFBundleDisplayName -string Ardia "$plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.ardia.browser
+          test "$(plutil -extract CFBundleName raw "$plist")" = Ardia
+          test "$(plutil -extract CFBundleDisplayName raw "$plist")" = Ardia
           codesign --force --sign - --entitlements crates/ardia-app/resources/Ardia.entitlements "$app"
           codesign --verify --deep --strict "$app"
           out="$RUNNER_TEMP/ardia-artifact"
           stage="$RUNNER_TEMP/ardia-dmg-stage"
           mkdir -p "$out" "$stage"
-          mv "$app" "$stage/Ardia Custom.app"
+          mv "$app" "$stage/Ardia.app"
           ln -s /Applications "$stage/Applications"
           dmg="Ardia-0.2.51-custom-arm64.dmg"
-          hdiutil create -volname "Ardia Custom 0.2.51" -srcfolder "$stage" -format UDZO "$out/$dmg"
+          hdiutil create -volname "Ardia 0.2.51" -srcfolder "$stage" -format UDZO "$out/$dmg"
           hdiutil verify "$out/$dmg"
           (cd "$out"; shasum -a 256 "$dmg" > "$dmg.sha256")
           {
             printf 'Source: %s\n' "$(git rev-parse HEAD)"
             printf 'Upstream tag: v0.2.51 (f42079655d356d2503d4176a6888d15741e8fd8f)\n'
             printf 'Engine: %s\n' "$(engine/engine-key.sh --platform macos)"
-            printf 'Architecture: arm64\nSigning: ad hoc; not notarized\n'
+            printf 'Bundle: Ardia.app (com.ardia.browser)\nArchitecture: arm64\nSigning: ad hoc; not notarized\n'
           } > "$out/provenance.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
