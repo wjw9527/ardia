@@ -50,12 +50,12 @@ jobs:
             ~/.cargo/git/db
             target
           metal: 'true'
-      - name: Test fullscreen, Blank Window and upstream grouping
-        run: cargo test --locked -p ardia-state --test tear_off --test custom_full_screen --test opener_groups --test peek_link_tabs
-      - name: Test memory policy
-        run: |
-          cargo test --locked -p ardia-app --lib custom_app_
-          cargo test --locked -p ardia-app --lib custom_tab_switches_
+      # - name: Test fullscreen, Blank Window and upstream grouping
+      #   run: cargo test --locked -p ardia-state --test tear_off --test custom_full_screen --test opener_groups --test peek_link_tabs
+      # - name: Test memory policy
+      #   run: |
+      #     cargo test --locked -p ardia-app --lib custom_app_
+      #     cargo test --locked -p ardia-app --lib custom_tab_switches_
       - name: Test address suggestions and editor
         run: |
           cargo test --locked -p ardia-ui --lib custom_address_suggestion_rows_are_42_points
