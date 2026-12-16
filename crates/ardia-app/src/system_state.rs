@@ -275,7 +275,8 @@ mod mac {
 
     impl Owned {
         fn new(value: CfRef) -> Option<Self> {
-            (!value.is_null()).then_some(Owned(value))
+            // Do not construct an owner for a null CF reference: Drop calls CFRelease.
+            (!value.is_null()).then(|| Owned(value))
         }
     }
 
@@ -283,6 +284,12 @@ mod mac {
         fn drop(&mut self) {
             unsafe { CFRelease(self.0) };
         }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn custom_app_memory_limit_missing_preference_does_not_release_null() {
+        assert!(Owned::new(std::ptr::null()).is_none());
     }
 
     fn cf_string(text: &CStr) -> Option<Owned> {
