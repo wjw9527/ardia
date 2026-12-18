@@ -87,6 +87,22 @@ jobs:
           plutil -replace CFBundleIdentifier -string com.ardia.browser "$plist"
           plutil -replace CFBundleName -string Ardia "$plist"
           plutil -replace CFBundleDisplayName -string Ardia "$plist"
+          # Match the official archive's macOS language list without copying updater keys.
+          python3 - "$plist" <<'PY'
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          app_plist = Path(sys.argv[1])
+          release_plist = Path("crates/ardia-app/resources/release/Info.plist")
+          localizations = plistlib.loads(release_plist.read_bytes())["CFBundleLocalizations"]
+          if "zh_CN" not in localizations:
+              raise SystemExit("Release Info.plist is missing the Simplified Chinese locale")
+          app = plistlib.loads(app_plist.read_bytes())
+          app["CFBundleLocalizations"] = localizations
+          app_plist.write_bytes(plistlib.dumps(app, sort_keys=False))
+          PY
+          plutil -lint -s "$plist"
           test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.ardia.browser
           test "$(plutil -extract CFBundleName raw "$plist")" = Ardia
           test "$(plutil -extract CFBundleDisplayName raw "$plist")" = Ardia
