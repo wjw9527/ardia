@@ -3347,6 +3347,76 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn menu_sleep_active_uses_an_awake_unselected_tab_and_wakes_on_reselection() {
+        use ardia_ui::{HostCommand, UiHost};
+        let world = World::new(2);
+        let selected = &world.hidden[0];
+        let fallback = &world.hidden[1];
+        world.app.send(HostCommand::SleepTabsFromMenu(vec![
+            world.front.clone(),
+            selected.clone(),
+        ]));
+        world.pump();
+        let state = world.app.store().snapshot();
+        let window = &state.windows[&state.window_order[0]];
+        assert_eq!(window.active_tab(), Some(fallback));
+        assert!(world.asleep(&world.front) && world.asleep(selected));
+        world.activate(&world.front);
+        assert!(!world.asleep(&world.front));
+    }
+
+    #[test]
+    fn menu_sleep_last_active_opens_blank_but_leaves_busy_active_tab_selected() {
+        use ardia_ui::{HostCommand, UiHost};
+        let world = World::new(0);
+        let state = world.app.store().snapshot();
+        let window_id = state.window_order[0].clone();
+        let others: Vec<_> = state.windows[&window_id]
+            .tab_ids
+            .iter()
+            .filter(|id| **id != world.front)
+            .cloned()
+            .collect();
+        drop(state);
+        if !others.is_empty() {
+            world.app.dispatch_quietly(Action::CloseTabs {
+                tabs: others,
+                last_closes_window: false,
+            });
+        }
+        let request = || {
+            world
+                .app
+                .send(HostCommand::SleepTabsFromMenu(vec![world.front.clone()]));
+            world.pump();
+        };
+        let set_audible = |audible| {
+            world.app.dispatch_quietly(Action::UpdatePage {
+                tab: world.front.clone(),
+                update: PageUpdate {
+                    audible: Some(audible),
+                    ..PageUpdate::default()
+                },
+            });
+        };
+        set_audible(true);
+        request();
+        assert!(!world.asleep(&world.front));
+        assert_eq!(
+            world.app.store().snapshot().windows[&window_id].active_tab(),
+            Some(&world.front)
+        );
+        set_audible(false);
+        request();
+        let state = world.app.store().snapshot();
+        let window = &state.windows[&window_id];
+        let blank = window.active_tab().expect("a replacement blank tab");
+        assert_ne!(blank, &world.front);
+        assert!(state.tabs[blank].url.is_empty());
+        assert!(world.asleep(&world.front));
+    }
+
+    #[test]
     fn menu_sleeps_count_the_tabs_kept_awake_and_those_slept_past_automatic_protections() {
         use ardia_ui::{HostCommand, UiHost};
         let started = crate::telemetry::test_client::start(true);

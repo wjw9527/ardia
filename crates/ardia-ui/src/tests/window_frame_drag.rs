@@ -935,7 +935,7 @@ fn dragging_the_address_field_of_a_full_screen_window_still_opens_the_bar_on_rel
 fn dragging_from_a_button_inside_the_address_field_never_moves_the_window(cx: &mut TestAppContext) {
     let sharing = sharing_on("frame-drag-main-address-buttons");
     let toolbar: &[&'static str] = &["url-bookmark", "url-site-controls", "url-split"];
-    let sidebar: &[&'static str] = &["field-bookmark", "field-site"];
+    let sidebar: &[&'static str] = &["field-copy", "field-site"];
     for (placement, buttons) in [("toolbar", toolbar), ("sidebar", sidebar)] {
         let browser = Browser::open(cx);
         let _tab = browser.new_tab(cx, "https://example.com");

@@ -279,6 +279,10 @@ pub enum Action {
     SleepTabs {
         tabs: Vec<TabId>,
     },
+    /// Explicit UI request; may switch away from an on-screen tab before sleeping it.
+    SleepTabsFromMenu {
+        tabs: Vec<TabId>,
+    },
     UnloadTopApp {
         tab: TabId,
     },

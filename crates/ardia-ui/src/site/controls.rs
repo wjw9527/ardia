@@ -589,14 +589,34 @@ pub fn site_controls_panel(
             close_then(c, vec![Msg::Share(tab.id.clone())]),
         ));
     }
-    tiles.push(action_tile(
-        c,
-        "site-copy",
-        "link",
-        "Copy Clean Link",
-        false,
-        close_then(c, vec![Msg::command("copyUrl")]),
-    ));
+    if c.layout.sidebar_shows_address() {
+        let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
+        tiles.push(action_tile(
+            c,
+            "site-bookmark",
+            if bookmarked {
+                "bookmark.fill"
+            } else {
+                "bookmark"
+            },
+            if bookmarked {
+                "Edit Bookmark"
+            } else {
+                "Bookmark This Page"
+            },
+            bookmarked,
+            close_then(c, vec![Msg::command("bookmarkPage")]),
+        ));
+    } else {
+        tiles.push(action_tile(
+            c,
+            "site-copy",
+            "link",
+            "Copy Clean Link",
+            false,
+            close_then(c, vec![Msg::command("copyUrl")]),
+        ));
+    }
     if web {
         tiles.push(action_tile(
             c,

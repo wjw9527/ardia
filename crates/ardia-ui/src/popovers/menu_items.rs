@@ -316,13 +316,17 @@ fn top_app_unloads(state: &BrowserState, tab: &Tab) -> bool {
         && !ardia_state::pin_share::open_pages(state, &tab.id).is_empty()
 }
 
-fn can_sleep(state: &BrowserState, window: &BrowserWindow, tab: &Tab) -> bool {
+fn can_sleep_explicitly(state: &BrowserState, tab: &Tab) -> bool {
     tab.live.engine_tab_id.is_some()
         && !tab.url.is_empty()
         && !tab.live.discarded
+        && !tab.live.peek
         && !matches!(tab.page.kind, PageKind::Asleep | PageKind::Frozen { .. })
-        && !visible_with_active(state, window, tab)
         && !top_app_unloads(state, tab)
+}
+
+fn can_sleep(state: &BrowserState, window: &BrowserWindow, tab: &Tab) -> bool {
+    can_sleep_explicitly(state, tab) && !visible_with_active(state, window, tab)
 }
 
 pub fn tab_or_selection(
@@ -1123,7 +1127,7 @@ pub fn tab_menu_full(
                 }))
                 .entry(),
         );
-    } else if can_sleep(state, window, tab) {
+    } else if can_sleep_explicitly(state, tab) {
         last.push(
             MenuItem::new("sleep", "Sleep Tab")
                 .icon(Icon::Moon)
@@ -1259,7 +1263,7 @@ pub fn multi_tab_menu(
     let copy_md_title = format!("Copy {n} Links as Markdown");
     let sleepers: Vec<TabId> = tabs
         .iter()
-        .filter(|t| can_sleep(state, window, t))
+        .filter(|t| can_sleep_explicitly(state, t))
         .map(|t| t.id.clone())
         .collect();
     let other_sleepers: Vec<TabId> = others

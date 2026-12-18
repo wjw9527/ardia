@@ -499,13 +499,27 @@ fn close_bar(b: &H, cx: &mut TestAppContext) {
 fn sidebar_copy_precedes_bookmark_and_editing_keeps_the_address(cx: &mut TestAppContext) {
     let b = H::open(cx);
     b.set(cx, "addressBar", "sidebar");
-    b.set(cx, "addressBarButtons", "always");
+    b.set(cx, "addressBarButtons", "hover");
     b.set(cx, "showBookmarks", true);
     b.redraw(cx);
-    assert!(b.rect(cx, "field-copy").origin.x < b.rect(cx, "field-bookmark").origin.x);
+    assert!(b.bounds(cx, "field-copy").is_none());
+    let field = b.rect(cx, "arc-address");
+    let url_left = point(field.left() + px(24.0), field.center().y);
+    let mut visual = VisualTestContext::from_window(b.handle.into(), cx);
+    visual.simulate_mouse_move(url_left, None, Modifiers::none());
+    visual.run_until_parked();
+    b.redraw(cx);
+    assert!(b.bounds(cx, "field-actions-hint").is_none());
+    assert!(b.bounds(cx, "field-bookmark").is_none());
+    assert!(b.bounds(cx, "field-copy").is_some());
     b.click(cx, "field-copy");
     assert_eq!(copied_text(cx).as_deref(), Some(START_URL));
-    b.click(cx, "arc-address");
+    b.click(cx, "field-site-trailing");
+    assert!(b.bounds(cx, "site-copy").is_none());
+    b.click(cx, "site-bookmark");
+    assert!(b.bounds(cx, "bookmark-dialog").is_some());
+    b.click(cx, "bookmark-dialog-button:Done");
+    b.click_at(cx, url_left);
     assert!(b.panel_open(cx));
     assert_eq!(b.panel_text(cx), START_URL);
 }

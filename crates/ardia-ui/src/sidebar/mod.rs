@@ -455,9 +455,8 @@ fn address_field(c: &Chrome) -> AnyElement {
                 )
             });
             if empty {
-                let always = c.state.settings.address_bar_buttons
-                    == ardia_state::settings::AddressBarButtons::Always;
-                let actions_hovered = crate::window::hover_hold::address_field_buttons_hovered(c);
+                let actions_hovered =
+                    field_hovered || crate::window::hover_hold::address_field_buttons_hovered(c);
                 let has_accessories = crate::content::toolbar::sidebar_field_has_accessories(c);
                 let accessories = has_accessories.then(|| {
                     let shown_row = field_accessories(
@@ -466,13 +465,7 @@ fn address_field(c: &Chrome) -> AnyElement {
                         None,
                         (!extension_new_tab).then_some("empty_tab_sidebar_extension_presses"),
                     );
-                    field_actions_container(
-                        c,
-                        field_hovered,
-                        always,
-                        FIELD_CONTROL_INSET,
-                        shown_row.into_iter().collect(),
-                    )
+                    field_actions_container(c, FIELD_CONTROL_INSET, shown_row.into_iter().collect())
                 });
                 if !has_accessories {
                     crate::window::hover_hold::clear_sidebar_field_actions(c.window.id.as_str());
@@ -535,10 +528,7 @@ fn field_accessories(
     pressed: Option<&'static str>,
 ) -> Option<AnyElement> {
     let shown = crate::content::toolbar::sidebar_field_extensions_shown(c, hovered);
-    let mut room = field_accessory_room(c.layout.sidebar_width, buttons);
-    if buttons.is_some_and(|buttons| buttons.page) && c.state.settings.show_bookmarks {
-        room = (room - FIELD_CONTROL_BOX).max(0.0);
-    }
+    let room = field_accessory_room(c.layout.sidebar_width, buttons);
     let extensions = crate::content::toolbar::sidebar_field_accessories(c, shown, room, pressed)?;
     Some(
         div()
@@ -571,14 +561,7 @@ pub(crate) fn field_accessory_room(sidebar_width: f32, buttons: Option<FieldButt
     (field_width - chrome - field_address_reserve(field_width)).max(0.0)
 }
 
-fn field_actions_container(
-    c: &Chrome,
-    field_hovered: bool,
-    always: bool,
-    right_inset: f32,
-    actions: Vec<AnyElement>,
-) -> AnyElement {
-    let p = *c.p;
+fn field_actions_container(c: &Chrome, right_inset: f32, actions: Vec<AnyElement>) -> AnyElement {
     let probe =
         crate::window::hover_hold::sidebar_field_actions_probe(c.window.id.as_str().to_owned());
     let hover = {
@@ -600,35 +583,6 @@ fn field_actions_container(
             .flex()
             .items_center()
             .children(actions)
-            .into_any_element()
-    } else if !always && field_hovered {
-        use crate::primitives::a11y::Accessible;
-        let trigger_radius = row_look::concentric(row_look::chrome_radius(), FIELD_CONTROL_INSET);
-        base.relative()
-            .flex_none()
-            .h_full()
-            .pr(px(right_inset))
-            .flex()
-            .items_center()
-            .child(
-                div()
-                    .id("field-actions-hint")
-                    .a11y_button("Address Bar Actions")
-                    .debug_selector(|| "field-actions-hint".into())
-                    .size(px(FIELD_CONTROL_BOX))
-                    .rounded(px(trigger_radius))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(c.emit.click(Msg::UrlButtonsHover(true)))
-                    .child(crate::primitives::icons::icon(
-                        Icon::Ellipsis,
-                        13.0,
-                        p.text_secondary.opacity(0.65),
-                    )),
-            )
             .into_any_element()
     } else {
         base.absolute()
@@ -706,7 +660,8 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
         Some(ardia_state::windows::Popover::SiteControls)
     );
     let field_hovered = crate::window::hover_hold::address_field_hovered(c);
-    let actions_hovered = crate::window::hover_hold::address_field_buttons_hovered(c);
+    let actions_hovered =
+        field_hovered || crate::window::hover_hold::address_field_buttons_hovered(c);
     let insecure = matches!(
         tab.live.security,
         ardia_state::tabs::SecurityState::Insecure | ardia_state::tabs::SecurityState::Dangerous
@@ -804,28 +759,6 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
             ),
             Msg::command("copyUrl"),
         ));
-        if c.state.settings.show_bookmarks {
-            let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
-            trailing.push(field_control(
-                c,
-                "field-bookmark",
-                if bookmarked {
-                    Icon::BookmarkFill
-                } else {
-                    Icon::Bookmark
-                },
-                false,
-                crate::content::find_bar::with_shortcut(
-                    if bookmarked {
-                        "Edit Bookmark"
-                    } else {
-                        "Bookmark This Page"
-                    },
-                    crate::keybindings::hint(c.state, "bookmarkPage"),
-                ),
-                Msg::command("bookmarkPage"),
-            ));
-        }
     }
     if shown.site_controls {
         trailing.push(field_control(
@@ -840,13 +773,7 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
     if let Some(row) = field_accessories(c, actions_hovered, Some(shown), None) {
         trailing.push(row);
     }
-    out.push(field_actions_container(
-        c,
-        field_hovered,
-        always,
-        FIELD_CONTROL_INSET,
-        trailing,
-    ));
+    out.push(field_actions_container(c, FIELD_CONTROL_INSET, trailing));
     out
 }
 

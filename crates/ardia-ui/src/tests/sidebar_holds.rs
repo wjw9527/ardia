@@ -360,15 +360,10 @@ fn the_empty_tabs_sidebar_field_shows_pinned_extensions_and_counts_presses(
     browser.redraw(cx);
     assert!(
         browser.bounds(cx, "sidebar-field-extensions").is_none(),
-        "hover mode hides them until the trailing edge is pointed at"
+        "hover mode hides extensions until the field is pointed at"
     );
     point_at(&browser, cx, "arc-address");
-    assert!(
-        browser.bounds(cx, "sidebar-field-extensions").is_none(),
-        "pointing at the placeholder text keeps extensions tucked away"
-    );
-    assert!(browser.bounds(cx, "field-actions-hint").is_some());
-    point_at(&browser, cx, "arc-address-actions");
+    assert!(browser.bounds(cx, "field-actions-hint").is_none());
     assert!(browser.bounds(cx, "sidebar-field-extensions").is_some());
     let _ = sharing.taken();
     browser.click(cx, "sidebar-field-extensions");
@@ -420,18 +415,9 @@ fn sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_
     visual.run_until_parked();
     browser.redraw(cx);
 
-    assert!(
-        browser.bounds(cx, "field-actions-hint").is_some(),
-        "hovering the URL side shows the quiet trailing hint"
-    );
-    assert!(
-        browser.bounds(cx, "field-site-trailing").is_none(),
-        "hovering the URL side must not spawn action buttons under the pointer"
-    );
-    assert!(
-        browser.bounds(cx, "sidebar-field-extensions").is_none(),
-        "hovering the URL side must not spawn extension buttons under the pointer"
-    );
+    assert!(browser.bounds(cx, "field-actions-hint").is_none());
+    assert!(browser.bounds(cx, "field-site-trailing").is_some());
+    assert!(browser.bounds(cx, "toolbar-extensions").is_some());
 
     visual.simulate_click(url_left, Modifiers::none());
     visual.run_until_parked();
@@ -473,7 +459,18 @@ fn sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_
     visual.run_until_parked();
     browser.redraw(cx);
     assert!(
-        browser.bounds(cx, "field-site-trailing").is_none(),
-        "moving back onto the URL text collapses trailing buttons"
+        browser.bounds(cx, "field-site-trailing").is_some(),
+        "the buttons remain visible when moving back onto the URL"
     );
+    visual.simulate_mouse_move(
+        gpui::point(
+            field.origin.x + gpui::px(24.0),
+            field.bottom() + gpui::px(30.0),
+        ),
+        None,
+        Modifiers::none(),
+    );
+    visual.run_until_parked();
+    browser.redraw(cx);
+    assert!(browser.bounds(cx, "field-site-trailing").is_none());
 }

@@ -3,6 +3,8 @@ name: Custom macOS ARM64 - Latest
 on:
   push:
     branches: [custom-v0.2.51]
+    paths-ignore:
+      - ".github/workflows/custom-macos-latest.yml"
   workflow_dispatch:
 
 permissions:
@@ -56,6 +58,10 @@ jobs:
       #   run: |
       #     cargo test --locked -p ardia-app --lib custom_app_
       #     cargo test --locked -p ardia-app --lib custom_tab_switches_
+      - name: Test manual sleep state and menu
+        run: |
+          cargo test --locked -p ardia-state --test manual_sleep
+          cargo test --locked -p ardia-ui --lib sleep_other_excludes_visible_tabs_but_selected_sleep_includes_them
       - name: Test address suggestions and editor
         run: |
           cargo test --locked -p ardia-ui --lib custom_address_suggestion_rows_are_42_points

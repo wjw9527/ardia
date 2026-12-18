@@ -687,6 +687,10 @@ impl<'a> Tx<'a> {
                 self.sleep_tabs(&tabs);
                 Ok(())
             }
+            Action::SleepTabsFromMenu { tabs } => {
+                self.sleep_tabs_from_menu(&tabs);
+                Ok(())
+            }
             Action::UnloadTopApp { tab } => {
                 self.unload_top_app(&tab);
                 Ok(())
