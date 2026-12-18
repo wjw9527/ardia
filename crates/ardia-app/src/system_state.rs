@@ -234,11 +234,6 @@ pub fn lifecycle_sample(force_low_power: bool) -> SystemState {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn configured_gpu_transfer_cache_limit_mib() -> Option<i64> {
-    mac::integer_preference(c"ACGpuTransferCacheLimitMiB")
-}
-
-#[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::{CStr, c_char, c_void};
 
@@ -301,24 +296,24 @@ mod mac {
         Owned::new(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })
     }
 
-    pub(super) fn integer_preference(key: &CStr) -> Option<i64> {
-        const NUMBER_SINT64: isize = 4;
-        let key = cf_string(key)?;
-        let application = cf_string(c"com.ardia.browser")?;
-        let number = Owned::new(unsafe { CFPreferencesCopyAppValue(key.0, application.0) })?;
-        let mut result = 0i64;
-        let valid = unsafe {
-            CFGetTypeID(number.0) == CFNumberGetTypeID()
-                && !CFNumberIsFloatType(number.0)
-                && CFNumberGetValue(number.0, NUMBER_SINT64, (&raw mut result).cast())
-        };
-        valid.then_some(result)
-    }
-
     pub(super) fn configured_app_memory_limit() -> u64 {
+        const NUMBER_SINT64: isize = 4;
         static LIMIT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
         *LIMIT.get_or_init(|| {
-            super::app_memory_limit_bytes(integer_preference(c"ACAppMemoryLimitMiB"))
+            let value = (|| {
+                let key = cf_string(c"ACAppMemoryLimitMiB")?;
+                let application = cf_string(c"com.ardia.browser")?;
+                let number =
+                    Owned::new(unsafe { CFPreferencesCopyAppValue(key.0, application.0) })?;
+                let mut result = 0i64;
+                let valid = unsafe {
+                    CFGetTypeID(number.0) == CFNumberGetTypeID()
+                        && !CFNumberIsFloatType(number.0)
+                        && CFNumberGetValue(number.0, NUMBER_SINT64, (&raw mut result).cast())
+                };
+                valid.then_some(result)
+            })();
+            super::app_memory_limit_bytes(value)
         })
     }
 

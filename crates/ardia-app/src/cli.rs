@@ -694,10 +694,7 @@ impl LaunchConfig {
         options.remote_debugging_port = self.remote_debugging_port;
         options.extra_switches = self.switches.clone();
         #[cfg(target_os = "macos")]
-        apply_gpu_transfer_cache_preference(
-            &mut options.extra_switches,
-            crate::system_state::configured_gpu_transfer_cache_limit_mib(),
-        );
+        apply_default_gpu_transfer_cache_limit(&mut options.extra_switches);
         options.tab_freezing = self.tab_freezing;
         options.native_share_picker = cfg!(target_os = "macos")
             && ardia_engine::launch::native_share_picker_on(
@@ -713,12 +710,10 @@ impl LaunchConfig {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn apply_gpu_transfer_cache_preference(switches: &mut Vec<String>, mib: Option<i64>) {
+fn apply_default_gpu_transfer_cache_limit(switches: &mut Vec<String>) {
     const SWITCH: &str = "force-gpu-mem-discardable-limit-mb";
-    // Chromium converts MiB into a u32 byte count.
-    let Some(mib) = mib.filter(|mib| (1..=(i64::from(u32::MAX) >> 20)).contains(mib)) else {
-        return;
-    };
+    // This budgets Chromium's discardable transfer cache, not the GPU process.
+    const DEFAULT_MIB: u32 = 128;
     let explicit = switches
         .iter()
         .map(|arg| ardia_engine::launch::as_chromium_reads(arg))
@@ -730,7 +725,7 @@ fn apply_gpu_transfer_cache_preference(switches: &mut Vec<String>, mib: Option<i
             name.split('=').next() == Some(SWITCH)
         });
     if !explicit {
-        switches.insert(0, format!("--{SWITCH}={mib}"));
+        switches.insert(0, format!("--{SWITCH}={DEFAULT_MIB}"));
     }
 }
 
@@ -739,21 +734,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn custom_gpu_transfer_cache_preference_is_opt_in_and_respects_launch_overrides() {
-        let mut unset = vec!["--unrelated".to_owned()];
-        for value in [None, Some(0), Some(-1), Some(4096)] {
-            apply_gpu_transfer_cache_preference(&mut unset, value);
-        }
-        assert_eq!(unset, ["--unrelated"]);
-        apply_gpu_transfer_cache_preference(&mut unset, Some(128));
-        assert_eq!(
-            unset,
-            ["--force-gpu-mem-discardable-limit-mb=128", "--unrelated"]
-        );
+    fn custom_gpu_transfer_cache_budget_reaches_chromium_launch_args_and_respects_overrides() {
+        const PREFIX: &str = "--force-gpu-mem-discardable-limit-mb=";
+        let budget = |options: &LaunchOptions| {
+            options
+                .to_args()
+                .into_iter()
+                .filter(|arg| arg.starts_with(PREFIX))
+                .collect::<Vec<_>>()
+        };
+        let mut options = LaunchOptions::new("/tmp/ardia-gpu-budget-test");
+        apply_default_gpu_transfer_cache_limit(&mut options.extra_switches);
+        assert_eq!(budget(&options), [format!("{PREFIX}128")]);
 
-        let mut explicit = vec!["--force-gpu-mem-discardable-limit-mb=0".to_owned()];
-        apply_gpu_transfer_cache_preference(&mut explicit, Some(128));
-        assert_eq!(explicit, ["--force-gpu-mem-discardable-limit-mb=0"]);
+        options.extra_switches = vec![format!("{PREFIX}192")];
+        apply_default_gpu_transfer_cache_limit(&mut options.extra_switches);
+        assert_eq!(budget(&options), [format!("{PREFIX}192")]);
     }
 
     #[cfg(target_os = "macos")]
