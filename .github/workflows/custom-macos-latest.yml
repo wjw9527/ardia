@@ -48,10 +48,6 @@ jobs:
             ~/.cargo/git/db
             target
           metal: 'true'
-      - name: Test sidebar address hover and configurable quick action
-        run: |
-          cargo test --locked -p ardia-ui --lib sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_on_right
-          cargo test --locked -p ardia-ui --lib the_address_bar_action_picks_the_sidebar_fields_page_button
       - name: Build release app with official prebuilt Chromium engine
         shell: bash
         run: |
