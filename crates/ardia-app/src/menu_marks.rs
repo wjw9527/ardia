@@ -445,6 +445,21 @@ impl crate::AppCoordinator {
                 })
             })
         };
-        menu_marks(state, window.as_ref(), &live_folders_in)
+        let marks = menu_marks(state, window.as_ref(), &live_folders_in);
+        #[cfg(target_os = "macos")]
+        let marks = {
+            let mut marks = marks;
+            if let Some(tab) = window.as_ref().and_then(|w| state.active_tab(w.as_str())) {
+                if self.can_select_user_agent(&tab.id) {
+                    marks.checked.insert(state_key("userAgent", Some(self.user_agent_choice(&tab.id))));
+                } else {
+                    marks.disable(["userAgent"]);
+                }
+            } else {
+                marks.disable(["userAgent"]);
+            }
+            marks
+        };
+        marks
     }
 }

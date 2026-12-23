@@ -942,6 +942,18 @@ pub fn dia_menu_bar(context: &MenuContext) -> MenuBar {
             command("Video Tour", "videoTour").hidden().item()
         },
         command("Release Notes", "releaseNotes").item(),
+        #[cfg(target_os = "macos")]
+        submenu(
+            "User Agent",
+            vec![
+                command("Default (Automatic)", "userAgent").arg("default").item(),
+                sep(),
+                command("Safari — iOS 18.4 — iPhone", "userAgent").arg("iphone").item(),
+                command("Safari — iPadOS 18.4 — iPad mini", "userAgent").arg("ipad-mini").item(),
+                sep(),
+                command("Custom…", "userAgent").arg("custom").item(),
+            ],
+        ),
         sep(),
         command("Copy Diagnostics", "copyDiagnostics").item(),
         command("Copy Last Freeze", "copyLastFreeze").item(),

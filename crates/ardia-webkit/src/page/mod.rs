@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 use crate::WebKitSink;
 
 pub use platform::presentation::*;
+#[cfg(target_os = "macos")]
+pub use platform::set_user_agent;
 pub use platform::{
     adopt_held, capture_history, clear_browsing_data, close, close_main_pump,
     closed_before_adoption, committed_document, copy_history, count, document_count, drop_held,

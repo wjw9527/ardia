@@ -686,6 +686,8 @@ impl AppCoordinator {
         }
         match command {
             "noop" => false,
+            #[cfg(target_os = "macos")]
+            "userAgent" => tab.is_some_and(|t| self.can_select_user_agent(&t.id)),
             "addFolderToSidebar" | "restoreArcFolders" => window
                 .and_then(|id| state.window(id.as_str()))
                 .is_some_and(|window| window.kind.shows_sidebar()),

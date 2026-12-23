@@ -1533,6 +1533,10 @@ impl AppCoordinator {
                 }
                 ardia_engine::ServiceTopic::CliControl => self.control_server_changed(&service),
                 ardia_engine::ServiceTopic::CliDevTools => {
+                    #[cfg(target_os = "macos")]
+                    if self.user_agent_event(&service.payload) {
+                        return;
+                    }
                     let for_a_plugin = self
                         .plugins_v3()
                         .is_some_and(|plugins| plugins.route_cdp(&service.payload));

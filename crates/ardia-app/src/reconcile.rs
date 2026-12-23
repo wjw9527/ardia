@@ -363,6 +363,8 @@ impl AppCoordinator {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.take_dirty();
         let state = self.store().snapshot();
+        #[cfg(target_os = "macos")]
+        self.prune_user_agents(&state);
         self.apply_link_keys(&state, &engine);
         self.apply_selection_search(&state, engine.as_ref());
         let requested = self.bridge.lock().gpui_requested.len();
@@ -3011,6 +3013,10 @@ impl AppCoordinator {
                 && !shown.contains(&tab);
             let mut stays_asleep = asleep;
             if asleep && !applied.asleep {
+                #[cfg(target_os = "macos")]
+                if self.release_user_agent_for_sleep(&tab) {
+                    continue;
+                }
                 if listed.page.kind == PageKind::Asleep {
                     stays_asleep = self.sleep_when_asked(listed, engine_tab, engine);
                 } else if engine.discard(engine_tab).unwrap_or(false) {

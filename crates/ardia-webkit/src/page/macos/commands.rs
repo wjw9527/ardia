@@ -52,6 +52,14 @@ fn queue_page_step(tab: &TabId, step: Step, wanted: impl FnOnce(&Page) -> bool) 
     }
 }
 
+pub fn set_user_agent(tab: &TabId, agent: Option<&str>) -> bool {
+    with_page(tab, |page| {
+        let value = agent.map(NSString::from_str);
+        unsafe { page.web.setCustomUserAgent(value.as_deref()) };
+    })
+    .is_some()
+}
+
 pub fn stop(tab: &TabId) {
     with_page(tab, |page| {
         page.delegate.ivars().first_load.disarm();

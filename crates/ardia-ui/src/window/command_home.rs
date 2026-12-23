@@ -15,6 +15,8 @@ pub const APP_MENU_COMMANDS: &[&str] = &[
     "redo",
     "quit",
     "closeWindow",
+    #[cfg(target_os = "macos")]
+    "userAgent",
 ];
 
 pub fn home(command: Command) -> CommandHome {

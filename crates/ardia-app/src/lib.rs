@@ -257,6 +257,8 @@ pub mod synthetic_input;
 pub mod update_cadence;
 pub use platform::updater;
 pub mod updater_progress;
+#[cfg(target_os = "macos")]
+mod user_agent;
 pub mod user_scripts;
 pub mod webui_import;
 pub mod window_corner;

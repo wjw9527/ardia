@@ -149,6 +149,8 @@ pub struct AppCoordinator {
     pub(crate) platform: platform::State,
     effects: Mutex<Vec<ShellEffect>>,
     pub(crate) key_history: Mutex<crate::undo_reopen::KeyHistory>,
+    #[cfg(target_os = "macos")]
+    pub(crate) user_agents: Mutex<crate::user_agent::UserAgents>,
     jobs: Mutex<VecDeque<Job>>,
     pub(crate) feed: Arc<EngineFeed>,
     waker: Mutex<Option<Waker>>,
@@ -256,6 +258,8 @@ impl AppCoordinator {
             platform: platform::State::default(),
             effects: Mutex::new(Vec::new()),
             key_history: Mutex::default(),
+            #[cfg(target_os = "macos")]
+            user_agents: Mutex::default(),
             jobs: Mutex::new(VecDeque::new()),
             feed,
             waker: Mutex::new(None),

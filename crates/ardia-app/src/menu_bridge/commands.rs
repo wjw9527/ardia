@@ -108,6 +108,11 @@ impl AppCoordinator {
         let need_window = || window.clone().ok_or_else(|| "there's no window".to_owned());
         let need_tab = || tab.clone().ok_or_else(|| "there's no tab".to_owned());
         let act = |action| self.menu_action(action);
+        #[cfg(target_os = "macos")]
+        if command == "userAgent" {
+            self.select_user_agent(need_window()?, need_tab()?, arg)?;
+            return ran;
+        }
         let Some(parsed) = BridgeCommand::parse(command) else {
             let Some((parsed, _)) = Command::parse_id(command) else {
                 return Err(format!("{command} isn't a command"));
