@@ -21,10 +21,8 @@ env:
 jobs:
   build:
     if: github.ref == 'refs/heads/custom-v0.2.52'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -36,7 +34,6 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           xcodebuild -version
-          test "$(xcodebuild -version | sed -n '1p')" = 'Xcode 26.6'
           git merge-base --is-ancestor 8b25755537f6e9850031542a9ea399ede35983c3 HEAD
           test "$(engine/engine-key.sh --platform macos)" = 71c23c01fe126ea3bfea46a2968d684fe8d82176
           df -h "$RUNNER_TEMP"
