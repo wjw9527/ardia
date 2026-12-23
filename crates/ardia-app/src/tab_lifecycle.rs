@@ -39,8 +39,6 @@ const RECENT_TABS_WITHIN_MS: Millis = 24 * 60 * MINUTE_MS;
 const MINUTE_MS: Millis = 60_000;
 const RECENTLY_SEEN_MS: Millis = 10 * MINUTE_MS;
 const RECENTLY_AUDIBLE_MS: Millis = MINUTE_MS;
-const FREQUENT_SWITCHES: u32 = 15;
-const FREQUENT_STALE_MS: Millis = 2 * 60 * MINUTE_MS;
 const SLEEPS_PER_TICK: usize = 4;
 const BACKLOG_SWEEP_MS: Millis = 1_000;
 const SWEEP_EVERY_MS: Millis = MINUTE_MS;
@@ -79,7 +77,6 @@ pub enum SleepVeto {
     PictureInPicture,
     Audible,
     RecentlyAudible,
-    FrequentlyUsed,
     ReopenedSoon,
     RecentlySeen,
     KeptRecently,
@@ -188,13 +185,6 @@ pub fn sleep_veto(tab: &TabSleepFacts, now: Millis, rules: &SleepRules) -> Optio
     if now - tab.last_audible_at < RECENTLY_AUDIBLE_MS {
         return Some(SleepVeto::RecentlyAudible);
     }
-    let frequent_window = (rules.hidden_ms.saturating_mul(4)).max(FREQUENT_STALE_MS);
-    if tab.switches >= FREQUENT_SWITCHES
-        && rules.pressure == MemoryPressure::Normal
-        && now - tab.last_seen_at < frequent_window
-    {
-        return Some(SleepVeto::FrequentlyUsed);
-    }
     if tab.reopened_soon && rules.pressure == MemoryPressure::Normal {
         return Some(SleepVeto::ReopenedSoon);
     }
@@ -275,7 +265,6 @@ pub fn veto_field(veto: SleepVeto) -> Option<&'static str> {
         SleepVeto::PictureInPicture => "sleep_kept_picture_in_picture",
         SleepVeto::Audible => "sleep_kept_audible",
         SleepVeto::RecentlyAudible => "sleep_kept_recently_audible",
-        SleepVeto::FrequentlyUsed => "sleep_kept_frequently_used",
         SleepVeto::ReopenedSoon => "sleep_kept_reopened_soon",
         SleepVeto::TypedInput => "sleep_kept_typed_input",
         SleepVeto::PostedDocument => "sleep_kept_posted_document",
@@ -2659,7 +2648,7 @@ pub(crate) mod tests {
     fn sleep_tabs_unused_for_picks_every_tab_hidden_that_long_oldest_first_whatever_the_budget() {
         let now = 1_000 * MINUTE_MS;
         let mut old = facts("old", now - 300 * MINUTE_MS);
-        old.switches = FREQUENT_SWITCHES;
+        old.switches = 16;
         old.reopened_soon = true;
         let mut loud = facts("loud", now - 400 * MINUTE_MS);
         loud.audible = true;
@@ -2697,7 +2686,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn frequently_used_veto_yields_to_memory_pressure_and_extended_inactivity() {
+    fn custom_tab_switches_do_not_exempt_a_tab() {
         let now = 1_000 * MINUTE_MS;
         let normal = SleepRules {
             tabs: 0,
@@ -2712,10 +2701,11 @@ pub(crate) mod tests {
             ..normal
         };
         let mut frequent_recent = facts("recent", now - 90 * MINUTE_MS);
-        frequent_recent.switches = FREQUENT_SWITCHES;
+        frequent_recent.switches = 16;
         assert_eq!(
             sleep_veto(&frequent_recent, now, &normal),
-            Some(SleepVeto::FrequentlyUsed)
+            None,
+            "frequently switched hidden tabs remain eligible"
         );
         assert_eq!(
             sleep_veto(&frequent_recent, now, &warning),
@@ -2723,11 +2713,11 @@ pub(crate) mod tests {
             "memory pressure must sleep frequently used hidden tabs instead of pinning RAM"
         );
         let mut frequent_stale = facts("stale", now - 250 * MINUTE_MS);
-        frequent_stale.switches = FREQUENT_SWITCHES;
+        frequent_stale.switches = 16;
         assert_eq!(
             sleep_veto(&frequent_stale, now, &normal),
             None,
-            "extended inactivity must expire the frequent-use veto"
+            "frequently switched stale tabs also remain eligible"
         );
     }
 
@@ -3350,6 +3340,77 @@ pub(crate) mod tests {
         );
         drop(started);
     }
+
+    #[test]
+    fn menu_sleep_active_uses_an_awake_unselected_tab_and_wakes_on_reselection() {
+        use ardia_ui::{HostCommand, UiHost};
+        let world = World::new(2);
+        let selected = &world.hidden[0];
+        let fallback = &world.hidden[1];
+        world.app.send(HostCommand::SleepTabsFromMenu(vec![
+            world.front.clone(),
+            selected.clone(),
+        ]));
+        world.pump();
+        let state = world.app.store().snapshot();
+        let window = &state.windows[&state.window_order[0]];
+        assert_eq!(window.active_tab(), Some(fallback));
+        assert!(world.asleep(&world.front) && world.asleep(selected));
+        world.activate(&world.front);
+        assert!(!world.asleep(&world.front));
+    }
+
+    #[test]
+    fn menu_sleep_last_active_opens_blank_but_leaves_busy_active_tab_selected() {
+        use ardia_ui::{HostCommand, UiHost};
+        let world = World::new(0);
+        let state = world.app.store().snapshot();
+        let window_id = state.window_order[0].clone();
+        let others: Vec<_> = state.windows[&window_id]
+            .tab_ids
+            .iter()
+            .filter(|id| **id != world.front)
+            .cloned()
+            .collect();
+        drop(state);
+        if !others.is_empty() {
+            world.app.dispatch_quietly(Action::CloseTabs {
+                tabs: others,
+                last_closes_window: false,
+            });
+        }
+        let request = || {
+            world
+                .app
+                .send(HostCommand::SleepTabsFromMenu(vec![world.front.clone()]));
+            world.pump();
+        };
+        let set_audible = |audible| {
+            world.app.dispatch_quietly(Action::UpdatePage {
+                tab: world.front.clone(),
+                update: PageUpdate {
+                    audible: Some(audible),
+                    ..PageUpdate::default()
+                },
+            });
+        };
+        set_audible(true);
+        request();
+        assert!(!world.asleep(&world.front));
+        assert_eq!(
+            world.app.store().snapshot().windows[&window_id].active_tab(),
+            Some(&world.front)
+        );
+        set_audible(false);
+        request();
+        let state = world.app.store().snapshot();
+        let window = &state.windows[&window_id];
+        let blank = window.active_tab().expect("a replacement blank tab");
+        assert_ne!(blank, &world.front);
+        assert!(state.tabs[blank].url.is_empty());
+        assert!(world.asleep(&world.front));
+    }
+
 
     #[test]
     fn menu_sleeps_count_the_tabs_kept_awake_and_those_slept_past_automatic_protections() {

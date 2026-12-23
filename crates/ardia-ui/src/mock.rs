@@ -1785,7 +1785,9 @@ impl UiHost for MockUiHost {
 
     fn send(&self, cmd: HostCommand) {
         match cmd {
-            HostCommand::SleepTabsFromMenu(tabs) => self.dispatch(Action::SleepTabs { tabs }),
+            HostCommand::SleepTabsFromMenu(tabs) => {
+                self.dispatch(Action::SleepTabsFromMenu { tabs })
+            }
             HostCommand::Navigate(window, tab, input) => self.navigate(window, tab, input),
             HostCommand::GoBack(tab) => self.record(HostCall::Back(tab)),
             HostCommand::GoForward(tab) => self.record(HostCall::Forward(tab)),

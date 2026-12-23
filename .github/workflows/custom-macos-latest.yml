@@ -1,0 +1,150 @@
+name: Custom macOS ARM64 - Latest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ardia-custom-v0252-target-v1-arm64
+  cancel-in-progress: false
+
+env:
+  ARDIACORE_PREBUILT_REPO: ardia-browser/ardia
+  ARDIA_RELEASE_VERSION: '0.2.52'
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: '0'
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/custom-v0.2.52'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify runner and exact engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          git merge-base --is-ancestor 8b25755537f6e9850031542a9ea399ede35983c3 HEAD
+          test "$(engine/engine-key.sh --platform macos)" = 71c23c01fe126ea3bfea46a2968d684fe8d82176
+          df -h "$RUNNER_TEMP"
+      - id: rust-cache
+        uses: ./.github/actions/rust-env
+        with:
+          cache_prefix: ardia-custom-v0252-target-v1
+          lock_hash: ${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          cache_path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          metal: 'true'
+      - name: Test manual sleep state and menu
+        run: |
+          cargo test --locked -p ardia-state --test manual_sleep
+          cargo test --locked -p ardia-ui --lib sleep_other_excludes_visible_tabs_but_selected_sleep_includes_them
+      - name: Test address suggestions and editor
+        run: |
+          cargo test --locked -p ardia-ui --lib custom_address_suggestion_rows_are_42_points
+          cargo test --locked -p ardia-ui --lib custom_sidebar_labels_leave_out_the_page_url
+          cargo test --locked -p ardia-ui --lib sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_on_right
+          cargo test --locked -p ardia-ui --lib the_address_bar_action_picks_the_sidebar_fields_page_button
+          cargo test --locked -p ardia-ui --lib custom_sidebar_address_click_keeps_current_url
+          cargo test --locked -p ardia-ui --lib every_floating_card_reveals_through_strictly_monotonic_rects_never_a_jump
+      - name: Build release app with official prebuilt Chromium engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-gpui-macos.sh --release --brand release --arch arm64 --strict-engine --out "$RUNNER_TEMP/ardia-build"
+      - name: Package and verify DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/ardia-build/Ardia.app"
+          plist="$app/Contents/Info.plist"
+          framework="$app/Contents/Frameworks/Chromium Framework.framework"
+          test -x "$app/Contents/MacOS/ardia"
+          test -x "$framework/Chromium Framework"
+          test ! -L "$framework"
+          for bin in "$app/Contents/MacOS/ardia" "$framework/Chromium Framework"; do
+            [[ " $(lipo -archs "$bin") " == *' arm64 '* ]]
+          done
+          test "$(plutil -extract ArdiaEngineMatch raw "$plist")" = exact
+          plutil -replace CFBundleShortVersionString -string "$ARDIA_RELEASE_VERSION" "$plist"
+          plutil -replace CFBundleIdentifier -string com.ardia.browser "$plist"
+          plutil -replace CFBundleName -string Ardia "$plist"
+          plutil -replace CFBundleDisplayName -string Ardia "$plist"
+          # Match the official archive's macOS language list without copying updater keys.
+          python3 - "$plist" <<'PY'
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          app_plist = Path(sys.argv[1])
+          release_plist = Path("crates/ardia-app/resources/release/Info.plist")
+          localizations = plistlib.loads(release_plist.read_bytes())["CFBundleLocalizations"]
+          if "zh_CN" not in localizations:
+              raise SystemExit("Release Info.plist is missing the Simplified Chinese locale")
+          app = plistlib.loads(app_plist.read_bytes())
+          app["CFBundleLocalizations"] = localizations
+          app_plist.write_bytes(plistlib.dumps(app, sort_keys=False))
+          PY
+          plutil -lint -s "$plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = com.ardia.browser
+          test "$(plutil -extract CFBundleName raw "$plist")" = Ardia
+          test "$(plutil -extract CFBundleDisplayName raw "$plist")" = Ardia
+          codesign --force --sign - --entitlements crates/ardia-app/resources/Ardia.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          out="$RUNNER_TEMP/ardia-artifact"
+          stage="$RUNNER_TEMP/ardia-dmg-stage"
+          mkdir -p "$out" "$stage"
+          mv "$app" "$stage/Ardia.app"
+          ln -s /Applications "$stage/Applications"
+          dmg="Ardia-0.2.52-arm64.dmg"
+          hdiutil create -volname "Ardia 0.2.52" -srcfolder "$stage" -format UDZO "$out/$dmg"
+          hdiutil verify "$out/$dmg"
+          (cd "$out"; shasum -a 256 "$dmg" > "$dmg.sha256")
+          {
+            printf 'Source: %s\n' "$(git rev-parse HEAD)"
+            printf 'Upstream tag: v0.2.52 (8b25755537f6e9850031542a9ea399ede35983c3)\n'
+            printf 'Engine: %s\n' "$(engine/engine-key.sh --platform macos)"
+            printf 'Bundle: Ardia.app (com.ardia.browser)\nArchitecture: arm64\nSigning: ad hoc; not notarized\n'
+          } > "$out/provenance.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Ardia-0.2.52-arm64
+          path: ${{ runner.temp }}/ardia-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Prepare compilation cache
+        if: ${{ always() && !cancelled() && steps.rust-cache.outcome == 'success' }}
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ -d target ]; then
+            find target -maxdepth 4 -type d \( -name incremental -o -name '*.dSYM' \) -prune -exec rm -rf {} +
+            python3 -I scripts/ci/gpui-cache-times.py record "$GITHUB_SHA" target/gpui-source-times.json
+            du -sh target
+          fi
+      - name: Save Cargo dependencies and compiled targets
+        if: ${{ always() && !cancelled() && steps.rust-cache.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.rust-cache.outputs.key_prefix }}-main-${{ steps.rust-cache.outputs.lock }}-${{ github.run_id }}-${{ github.run_attempt }}

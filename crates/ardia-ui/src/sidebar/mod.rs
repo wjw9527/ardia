@@ -98,7 +98,8 @@ pub const DOCKED_ROW_PAD: f32 = ardia_theme::tokens::space::S;
 pub const DOCKED_LIST_PAD: f32 = ardia_theme::tokens::space::XXXL;
 pub const TILES_TO_LIST: f32 = 6.0;
 pub const DOCKED_TILES_GAP: f32 = ardia_theme::tokens::space::S;
-pub const FIELD_BORDER: f32 = ardia_theme::tokens::hairline::PANEL;
+pub const FIELD_BORDER: f32 = 0.0;
+pub(crate) const NAV_ICON_OPACITY: f32 = 0.72;
 pub const FIELD_PLACEHOLDER: &str = "Search or enter address";
 pub const FIELD_CONTROL_BOX: f32 = ardia_theme::tokens::icon_button::M.box_size;
 pub const FIELD_CONTROL_INSET: f32 = (ARC_FIELD_ROW - FIELD_CONTROL_BOX) / 2.0;
@@ -421,9 +422,7 @@ fn address_field(c: &Chrome) -> AnyElement {
                         p.tab_hover
                     } else {
                         p.pinned_resting
-                    })
-                    .border(px(FIELD_BORDER))
-                    .border_color(p.pinned_resting_stroke),
+                    }),
                     p.tab_hover,
                 )
             }
@@ -469,7 +468,8 @@ fn address_field(c: &Chrome) -> AnyElement {
             if empty {
                 let always = c.state.settings.address_bar_buttons
                     == ardia_state::settings::AddressBarButtons::Always;
-                let actions_hovered = crate::window::hover_hold::address_field_buttons_hovered(c);
+                let actions_hovered =
+                    field_hovered || crate::window::hover_hold::address_field_buttons_hovered(c);
                 let extras = empty_field_buttons(
                     ardia_state::shortcuts::Platform::current(),
                     c.state.settings.show_bookmarks,
@@ -490,13 +490,7 @@ fn address_field(c: &Chrome) -> AnyElement {
                         (!extension_new_tab).then_some("empty_tab_sidebar_extension_presses"),
                         extras,
                     ));
-                    field_actions_container(
-                        c,
-                        field_hovered,
-                        always,
-                        FIELD_CONTROL_INSET,
-                        shown_row,
-                    )
+                    field_actions_container(c, FIELD_CONTROL_INSET, shown_row)
                 });
                 if !has_accessories {
                     crate::window::hover_hold::clear_sidebar_field_actions(c.window.id.as_str());
@@ -578,13 +572,7 @@ fn field_accessories(
     )
 }
 
-fn field_actions_container(
-    c: &Chrome,
-    field_hovered: bool,
-    always: bool,
-    right_inset: f32,
-    actions: Vec<AnyElement>,
-) -> AnyElement {
+fn field_actions_container(c: &Chrome, right_inset: f32, actions: Vec<AnyElement>) -> AnyElement {
     let probe =
         crate::window::hover_hold::sidebar_field_actions_probe(c.window.id.as_str().to_owned());
     let hover = {
@@ -607,24 +595,6 @@ fn field_actions_container(
             .items_center()
             .children(actions)
             .into_any_element()
-    } else if !always && field_hovered {
-        base.relative()
-            .flex_none()
-            .h_full()
-            .pr(px(right_inset))
-            .flex()
-            .items_center()
-            .child(
-                field_control_button(
-                    c,
-                    "field-actions-hint",
-                    Icon::Ellipsis,
-                    false,
-                    "Address Bar Actions".into(),
-                )
-                .on_click(c.emit.click(Msg::UrlButtonsHover(true))),
-            )
-            .into_any_element()
     } else {
         base.absolute()
             .right_0()
@@ -636,13 +606,12 @@ fn field_actions_container(
 }
 
 fn field_load(c: &Chrome, tab: &ardia_state::tabs::Tab) -> AnyElement {
-    let border = if c.look.glass { 0.0 } else { FIELD_BORDER };
     let width = field_load_width(c.layout.sidebar_width);
     div()
         .debug_selector(|| "sidebar-field-load".into())
         .absolute()
-        .top(px(-border))
-        .left(px(-border))
+        .top_0()
+        .left_0()
         .w(px(width))
         .h(px(ARC_FIELD_ROW))
         .child(crate::content::load_fill::FieldLoadFill {
@@ -718,7 +687,8 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
         Some(ardia_state::windows::Popover::SiteControls)
     );
     let field_hovered = crate::window::hover_hold::address_field_hovered(c);
-    let actions_hovered = crate::window::hover_hold::address_field_buttons_hovered(c);
+    let actions_hovered =
+        field_hovered || crate::window::hover_hold::address_field_buttons_hovered(c);
     let insecure = matches!(
         tab.live.security,
         ardia_state::tabs::SecurityState::Insecure | ardia_state::tabs::SecurityState::Dangerous
@@ -784,7 +754,7 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     .flex_shrink(1.0)
                     .min_w_0()
                     .truncate()
-                    .text_color(p.text)
+                    .text_color(p.text.opacity(0.78))
                     .child(SharedString::from(host)),
             )
             .child(
@@ -799,7 +769,7 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
                     .child(
                         crate::primitives::fade_label::fade_label(
                             trail,
-                            p.text_secondary,
+                            p.text_secondary.opacity(0.88),
                             crate::primitives::tokens::type_size::body(),
                         )
                         .fade_width(FIELD_TRAIL_FADE),
@@ -849,13 +819,7 @@ fn field_page(c: &Chrome, show_incognito: bool) -> Vec<AnyElement> {
     ) {
         trailing.push(row);
     }
-    out.push(field_actions_container(
-        c,
-        field_hovered,
-        always,
-        FIELD_CONTROL_INSET,
-        trailing,
-    ));
+    out.push(field_actions_container(c, FIELD_CONTROL_INSET, trailing));
     out
 }
 
@@ -1451,7 +1415,7 @@ pub(crate) fn page_active<'a>(
 }
 
 fn paging_index(c: &Chrome) -> Option<usize> {
-    if c.window.kind == WindowKind::Incognito {
+    if c.window.blank || c.window.kind == WindowKind::Incognito {
         return None;
     }
     c.state

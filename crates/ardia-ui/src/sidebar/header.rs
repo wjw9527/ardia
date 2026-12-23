@@ -470,7 +470,9 @@ pub fn indicator_wanted(c: &Chrome) -> bool {
         crate::content::toolbar::incognito_cue_placement(c),
         crate::content::toolbar::IncognitoCuePlacement::SidebarHeader
             | crate::content::toolbar::IncognitoCuePlacement::TabStrip
-    ) || (c.window.kind != WindowKind::Incognito && c.state.profile_order.len() >= 2)
+    ) || (!c.window.blank
+        && c.window.kind != WindowKind::Incognito
+        && c.state.profile_order.len() >= 2)
 }
 
 pub fn profile_indicator(c: &Chrome, room: f32) -> AnyElement {
@@ -747,6 +749,7 @@ fn header_tools(c: &Chrome, nav: ArcNav) -> Vec<AnyElement> {
                         p,
                     )
                     .size(ardia_theme::tokens::icon_button::TOOLBAR)
+                    .color(p.icon.opacity(super::NAV_ICON_OPACITY))
                     .observed_control(crate::press_telemetry::dead_click::SIDEBAR_TOGGLE)
                     .tooltip(
                         with_shortcut("Hide Tabs", hint(c.state, "toggleSidebar")),
@@ -782,7 +785,10 @@ fn header_tools(c: &Chrome, nav: ArcNav) -> Vec<AnyElement> {
                     tab: Arc::clone(tab),
                     history,
                     place,
-                    ink,
+                    ink: crate::content::toolbar::ToolbarInk {
+                        icon: ink.icon.opacity(super::NAV_ICON_OPACITY),
+                        ..ink
+                    },
                     hint: hint(c.state, command),
                     p: *p,
                     emit: c.emit.clone(),

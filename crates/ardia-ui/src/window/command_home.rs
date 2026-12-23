@@ -49,6 +49,7 @@ pub fn home_on(platform: ardia_state::platform::Platform, command: Command) -> C
         Undo | Redo | Cut | Copy | Paste | PasteAndMatchStyle | SelectAll => CommandHome::Platform,
         NewTab
         | NewWindow
+        | NewBlankWindow
         | NewIncognitoWindow
         | NewLittleArdia
         | ToggleOpenLinksInLittleArdia

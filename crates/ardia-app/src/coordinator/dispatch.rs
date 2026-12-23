@@ -33,6 +33,7 @@ impl AppCoordinator {
             Action::DeleteProfile { .. }
             | Action::SwitchProfile { .. }
             | Action::OpenWindow { .. }
+            | Action::OpenBlankWindow
             | Action::OpenBackgroundWindow { .. }
             | Action::ReopenClosed { .. }
             | Action::RestoreClosed { .. }
@@ -438,6 +439,7 @@ impl Intent {
             Action::DuplicateTab { tab, .. } => Intent::Duplicate(tab.clone()),
             Action::SwitchProfile { .. }
             | Action::OpenWindow { .. }
+            | Action::OpenBlankWindow
             | Action::OpenBackgroundWindow { .. } => Intent::ShowsProfile,
             Action::ReopenClosed { .. }
             | Action::RestoreClosed { .. }

@@ -178,8 +178,7 @@ fn sidebar_pins_fit_beside_the_address_at_regular_widths(cx: &mut TestAppContext
                 browser.redraw(cx);
                 if mode == "hover" {
                     point_at(&browser, cx, "arc-address-text");
-                    assert!(browser.bounds(cx, "sidebar-field-extensions").is_none());
-                    point_at(&browser, cx, "arc-address-actions");
+                    assert!(browser.bounds(cx, "sidebar-field-extensions").is_some());
                 }
                 let field = browser.drawn(cx, "arc-address");
                 let url = browser.drawn(cx, "arc-address-text");
@@ -524,11 +523,10 @@ fn the_empty_tabs_sidebar_field_shows_pinned_extensions_and_counts_presses(
     );
     point_at(&browser, cx, "arc-address");
     assert!(
-        browser.bounds(cx, "sidebar-field-extensions").is_none(),
-        "pointing at the placeholder text keeps extensions tucked away"
+        browser.bounds(cx, "sidebar-field-extensions").is_some(),
+        "pointing at the placeholder reveals extensions"
     );
-    assert!(browser.bounds(cx, "field-actions-hint").is_some());
-    point_at(&browser, cx, "arc-address-actions");
+    assert!(browser.bounds(cx, "field-actions-hint").is_none());
     assert!(browser.bounds(cx, "sidebar-field-extensions").is_some());
     let _ = sharing.taken();
     browser.click(cx, "sidebar-field-extensions");
@@ -561,8 +559,7 @@ fn the_empty_tabs_sidebar_field_reaches_extensions_and_bookmarks_without_a_menu_
         );
     }
     point_at(&browser, cx, "arc-address");
-    assert!(browser.bounds(cx, "field-actions-hint").is_some());
-    point_at(&browser, cx, "arc-address-actions");
+    assert!(browser.bounds(cx, "field-actions-hint").is_none());
     for button in ["toolbar-extensions", "field-bookmarks"] {
         assert!(browser.bounds(cx, button).is_some(), "{button} on hover");
     }
@@ -735,18 +732,19 @@ fn sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_
     browser.redraw(cx);
 
     assert!(
-        browser.bounds(cx, "field-actions-hint").is_some(),
-        "hovering the URL side shows the quiet trailing hint"
+        browser.bounds(cx, "field-actions-hint").is_none(),
+        "hovering the URL side needs no intermediate hint"
     );
     assert!(
-        browser.bounds(cx, "field-site-trailing").is_none(),
-        "hovering the URL side must not spawn action buttons under the pointer"
+        browser.bounds(cx, "field-site-trailing").is_some(),
+        "hovering the URL side reveals site controls directly"
     );
     assert!(
-        browser.bounds(cx, "sidebar-field-extensions").is_none(),
-        "hovering the URL side must not spawn extension buttons under the pointer"
+        browser.bounds(cx, "sidebar-field-extensions").is_some(),
+        "hovering the URL side reveals available extension buttons"
     );
 
+    assert!(browser.bounds(cx, "field-copy").is_some());
     visual.simulate_click(url_left, Modifiers::none());
     visual.run_until_parked();
     browser.redraw(cx);
@@ -785,7 +783,7 @@ fn sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_
     visual.run_until_parked();
     browser.redraw(cx);
     assert!(
-        browser.bounds(cx, "field-site-trailing").is_none(),
-        "moving back onto the URL text collapses trailing buttons"
+        browser.bounds(cx, "field-site-trailing").is_some(),
+        "moving back onto the URL text keeps trailing buttons visible"
     );
 }

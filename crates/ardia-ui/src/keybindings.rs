@@ -63,6 +63,7 @@ const RESERVED: &[&str] = &[
     "newTab",
     "closeTab",
     "newWindow",
+    "newBlankWindow",
     "newIncognitoWindow",
     "newLittleArdia",
     "reopenClosedTab",
@@ -81,6 +82,7 @@ const RESERVED: &[&str] = &[
 pub const MENU_RESERVED: &[&str] = &[
     "newTab",
     "newWindow",
+    "newBlankWindow",
     "newIncognitoWindow",
     "newLittleArdia",
     "closeTab",

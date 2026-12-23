@@ -1,10 +1,9 @@
 use super::{
     Chrome, CommandPanel, DROPDOWN_LIST_X, LIST_X, Variant, list_below, list_height, list_room,
-    suggestion_row,
+    suggestion_row, RowStyle, row_pitch,
 };
 use crate::chrome_slots::{self, SlotId};
 use crate::primitives::a11y::Role;
-use crate::primitives::suggestion::row_slot;
 use crate::scale::px;
 use gpui::{AnyElement, div, prelude::*};
 
@@ -18,6 +17,9 @@ pub(super) fn suggestion_list(
         return None;
     }
     let dropdown = variant == Variant::Dropdown;
+    let new_tab = panel.new_tab.is_some();
+    let style = RowStyle { variant, new_tab };
+    let row_slot = |row: AnyElement| div().flex_none().h(px(row_pitch(variant, new_tab))).child(row);
     let selected = panel.selected_index();
     let trailing = panel.tab_scope_hint();
     let live = crate::omnibox::motion::live();
@@ -27,7 +29,7 @@ pub(super) fn suggestion_list(
         || chrome_slots::inspection::inspecting(SlotId::OmniboxResultRow);
     let rows_in = look.as_ref().and_then(|l| l.rows_in);
     let height = look.as_ref().map_or_else(
-        || list_height(c, variant, shown).min(list_room(c, variant)),
+        || list_height(c, variant, shown, new_tab).min(list_room(c, variant)),
         |look| look.height,
     );
     if super::snap(c, height) <= 0.0 {
@@ -61,6 +63,7 @@ pub(super) fn suggestion_list(
                 index == selected,
                 (index == 0).then(|| trailing.clone()).flatten(),
                 live,
+                style,
             );
             let row = if custom {
                 chrome_slots::compose(
@@ -79,7 +82,7 @@ pub(super) fn suggestion_list(
         }))
         .when_some(look.as_ref(), |this, look| {
             this.children(look.rows_out.iter().enumerate().map(|(at, s)| {
-                row_slot(suggestion_row(c, shown + at, s, false, None, false))
+                row_slot(suggestion_row(c, shown + at, s, false, None, false, style))
                     .opacity(look.out_alpha)
             }))
         });

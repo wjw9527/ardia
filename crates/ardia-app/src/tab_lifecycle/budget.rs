@@ -352,7 +352,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::tab_lifecycle::{FREQUENT_SWITCHES, MINUTE_MS, SleepVeto};
+    use crate::tab_lifecycle::{MINUTE_MS, SleepVeto};
 
     const MIB: u64 = 1 << 20;
     const NOW: Millis = 10_000 * MINUTE_MS;
@@ -517,8 +517,24 @@ mod tests {
     }
 
     #[test]
+    fn custom_frequently_switched_heavy_tab_remains_an_eligible_victim() {
+        let mut frequent = idle("frequent", 60);
+        frequent.switches = 16;
+        let awake = [idle("plain", 100), frequent];
+        let (slept, _) = plan(
+            &awake,
+            &memory(&[("plain", 1, 10), ("frequent", 2, 2048)]),
+            1024,
+            1,
+            20,
+        );
+        assert_eq!(ids(&slept), ["frequent"]);
+        assert!(slept.vetoed.is_empty());
+    }
+
+    #[test]
     fn every_veto_keeps_a_heavy_tab_awake_and_is_reported() {
-        let kept: [(&str, Keep); 11] = [
+        let kept: [(&str, Keep); 10] = [
             ("not-sleepable", |t| t.sleepable = false),
             ("shown", |t| t.shown = true),
             ("cli", |t| t.cli_session = true),
@@ -526,10 +542,6 @@ mod tests {
             ("pip", |t| t.picture_in_picture = true),
             ("audible", |t| t.audible = true),
             ("recently-audible", |t| t.last_audible_at = NOW - 1),
-            ("frequent", |t| {
-                t.switches = FREQUENT_SWITCHES;
-                t.last_seen_at = NOW - 60 * MINUTE_MS;
-            }),
             ("reopened", |t| t.reopened_soon = true),
             ("recently-seen", |t| t.last_seen_at = NOW - MINUTE_MS),
             ("kept-recently", |t| t.ask_again_at = NOW + 1),

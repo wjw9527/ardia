@@ -374,13 +374,26 @@ impl AppCoordinator {
         }
     }
 
-    fn sleep_tabs_from_menu(&self, tabs: Vec<TabId>) {
+    fn sleep_tabs_from_menu(&self, mut tabs: Vec<TabId>) {
+        let state = self.store().snapshot();
+        // Don't switch away from a visible page already known to be in use.
+        tabs.retain(|id| {
+            state.tab(id.as_str()).is_some_and(|tab| {
+                let shown = state.window(tab.window_id.as_str()).is_some_and(|window| {
+                    crate::reconcile::shown_tabs(&state, window).contains(id)
+                });
+                !shown || !self.tab_in_use(tab)
+            })
+        });
+        if tabs.is_empty() {
+            return;
+        }
         self.bridge.lock().lifecycle.note_menu_sleeps(
             &tabs,
             ardia_state::store::now_ms(),
             crate::counted::token(),
         );
-        self.dispatch(Action::SleepTabs { tabs });
+        self.dispatch(Action::SleepTabsFromMenu { tabs });
     }
 
     fn go_back(&self, tab: TabId) {

@@ -82,6 +82,7 @@ pub enum Action {
         profile: ProfileId,
         url: String,
     },
+    OpenBlankWindow,
     CloseWindow {
         window: WindowId,
     },
@@ -267,6 +268,10 @@ pub enum Action {
         prompts: Vec<SitePrompt>,
     },
     SleepTabs {
+        tabs: Vec<TabId>,
+    },
+    /// Explicit UI request; may switch away from an on-screen tab before sleeping it.
+    SleepTabsFromMenu {
         tabs: Vec<TabId>,
     },
     UnloadTopApp {

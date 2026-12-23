@@ -496,6 +496,19 @@ fn close_bar(b: &H, cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn custom_sidebar_address_click_keeps_current_url(cx: &mut TestAppContext) {
+    let b = H::open(cx);
+    b.set(cx, "addressBar", "sidebar");
+    b.set(cx, "addressBarButtons", "hover");
+    b.redraw(cx);
+    let field = b.rect(cx, "arc-address");
+    let url_left = point(field.left() + px(24.0), field.center().y);
+    b.click_at(cx, url_left);
+    assert!(b.panel_open(cx));
+    assert_eq!(b.panel_text(cx), START_URL);
+}
+
+#[gpui::test]
 fn copy_url_uses_the_highlighted_address_without_opening_it(cx: &mut TestAppContext) {
     use crate::omnibox::Variant;
     for (placement, address, variant) in [

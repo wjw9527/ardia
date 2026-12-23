@@ -1746,6 +1746,13 @@ fn stock_pane_bar(
     }
     let navigation = |mut controls: gpui::Div| {
         if sidebar_toggle {
+            let icon = tabs_toggle_icon(c.state, window_id);
+            let color = match icon {
+                Icon::SidebarLeft | Icon::SidebarRight => {
+                    bar.ink.icon.opacity(crate::sidebar::NAV_ICON_OPACITY)
+                }
+                _ => bar.ink.icon,
+            };
             let tip = crate::content::find_bar::with_shortcut(
                 if tabs_shown { "Hide Tabs" } else { "Show Tabs" },
                 crate::keybindings::hint(c.state, "toggleSidebar"),
@@ -1762,14 +1769,10 @@ fn stock_pane_bar(
                         crate::onboarding::tour::Anchor::SidebarButton,
                     ))
                     .child(
-                        IconButton::new(
-                            "toolbar-sidebar",
-                            tabs_toggle_icon(c.state, window_id),
-                            c.p,
-                        )
+                        IconButton::new("toolbar-sidebar", icon, c.p)
                         .square(row.button, row.button_radius)
                         .glyph(toolbar::GLYPH)
-                        .color(bar.ink.icon)
+                        .color(color)
                         .fills(bar.ink.hover, bar.ink.pressed)
                         .observed_control(crate::press_telemetry::dead_click::SIDEBAR_TOGGLE)
                         .tooltip(tip, c.p)

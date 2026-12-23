@@ -148,7 +148,9 @@ fn native_sidebar_body(c: &Chrome, window: &Window) -> AnyElement {
     } else {
         0.0
     };
-    let page_height = (c.layout.height - c.layout.header - field - footer_height(c)).max(0.0);
+    const LOCAL_LABEL_HEIGHT: f32 = 28.0;
+    let label = if c.window.blank { LOCAL_LABEL_HEIGHT } else { 0.0 };
+    let page_height = (c.layout.height - c.layout.header - field - label - footer_height(c)).max(0.0);
     let frames = Frames::for_motion(
         pager_moving || tile_transition::in_motion(&window_key),
         footer_moving(&window_key, now),
@@ -187,6 +189,14 @@ fn native_sidebar_body(c: &Chrome, window: &Window) -> AnyElement {
             } else {
                 this.child(header(c))
                     .when(arc, |this| this.child(address_field(c)))
+                    .when(c.window.blank, |body| {
+                        body.child(div().debug_selector(|| "blank-window-label".into())
+                            .flex_none().h(px(LOCAL_LABEL_HEIGHT)).flex().items_center().pl(px(8.0))
+                            .text_color(c.p.text_secondary)
+                            .text_size(px(crate::primitives::tokens::type_size::body()))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(crate::i18n::t("This Window")))
+                    })
                     .child(pages(c, window, position, index, page_height))
                     .children(footer(c, position))
             }

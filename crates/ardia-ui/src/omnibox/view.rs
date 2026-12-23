@@ -28,7 +28,7 @@ use crate::msg::Msg;
 use crate::omnibox::frame::{
     Frame, UrlAnchor, Variant, centred_frame, dropdown_frame, field_frame_for,
 };
-use crate::omnibox::labels::{destination_label, removable_url, row_hint, suggestion_labels};
+use crate::omnibox::labels::{destination_label, removable_url, row_hint, suggestion_labels_in};
 use crate::omnibox::pulse::{
     FILL_DARK, FILL_LIGHT, REST, RING_DARK, RING_LIGHT, RING_WIDTH, RISE_MS, SETTLE_MS, pulse_ink,
     scope_brand_color,
@@ -59,15 +59,43 @@ pub const FOOTER_ABOVE: f32 = 10.0;
 pub const FOOTER_HERO_ABOVE: f32 = 5.5;
 pub const GO_BEFORE: f32 = 8.0;
 const COMPACT_PAD: f32 = 3.0;
+const CHIP_HEIGHT: f32 = pill_height::BAR;
+const CHIP_LEFT: f32 = 9.0;
+const CHIP_RIGHT: f32 = 12.0;
+const CHIP_GAP: f32 = 5.0;
+const CHIP_GLYPH: f32 = 10.0;
+const CHIP_GLYPH_BOX: f32 = 14.0;
 pub const GO_MIN_WIDTH: f32 = 99.0;
 pub const LIST_X: f32 = 8.0;
 pub const DROPDOWN_LIST_X: f32 = 6.0;
 pub const LIST_BELOW: f32 = 2.0;
 pub const DROPDOWN_LIST_BELOW: f32 = 6.0;
-use crate::primitives::suggestion::{self, ROW_PITCH};
+use crate::primitives::suggestion;
+use crate::primitives::a11y::Accessible;
+use crate::primitives::controls::tooltip;
 pub use crate::primitives::suggestion::{
     ROW_CALC_ICON, ROW_GAP, ROW_GAP_Y, ROW_HEIGHT, ROW_ICON, ROW_ICON_BOX, ROW_PAD_X,
 };
+const CUSTOM_ROW_HEIGHT: f32 = 42.0;
+
+fn row_height(variant: Variant, new_tab: bool) -> f32 {
+    if new_tab || variant == Variant::Dropdown {
+        CUSTOM_ROW_HEIGHT
+    } else {
+        ROW_HEIGHT
+    }
+}
+
+fn row_pitch(variant: Variant, new_tab: bool) -> f32 {
+    row_height(variant, new_tab) + 2.0 * ROW_GAP_Y
+}
+
+#[derive(Clone, Copy)]
+struct RowStyle {
+    variant: Variant,
+    new_tab: bool,
+}
+
 pub const SCOPE_HEIGHT: f32 = 26.0;
 pub const SCOPE_HERO_HEIGHT: f32 = 28.0;
 pub const SCOPE_LEFT: f32 = 7.0;
@@ -430,14 +458,19 @@ fn suggestion_row(
     selected: bool,
     trailing: Option<String>,
     live: bool,
+    style: RowStyle,
 ) -> AnyElement {
+    let switch_icon = style.new_tab
+        && matches!(s, Suggestion::Page { tab_id: Some(_), .. });
+    let small_title = (style.new_tab || style.variant == Variant::Dropdown)
+        && matches!(s, Suggestion::Page { .. } | Suggestion::Provider { .. });
     let hint = trailing.or_else(|| row_hint(s));
     let removable = live && removable_url(Some(s)).is_some();
     let group = SharedString::from(format!("suggestion-row-{index}"));
     let pick = c.emit.clone();
     let remove = c.emit.clone();
     let remove_shown = removable;
-    let (title, detail) = suggestion_labels(s);
+    let (title, detail) = suggestion_labels_in(s, style.variant == Variant::Dropdown);
     let spoken = suggestion::spoken(&title, detail.as_deref());
     let parsed_hint = hint.map(|hint| {
         match hint
@@ -461,6 +494,7 @@ fn suggestion_row(
     )
     .debug_selector(move || format!("suggestion-{index}"))
     .group(group.clone())
+    .h(px(row_height(style.variant, style.new_tab)))
     .when(live, |this| {
         this.on_click(move |_, window, cx| pick.send(Msg::Panel(PanelMsg::Pick(index)), window, cx))
     })
@@ -471,7 +505,10 @@ fn suggestion_row(
             .child(suggestion_icon(c, s, c.p.text_secondary)),
     )
     .child(
-        suggestion::title(c.p, title, detail, None)
+        suggestion::title(c.p, title, if switch_icon { None } else { detail }, None)
+            .when(small_title, |this| this
+                .text_size(px(font_panel()))
+                .line_height(px(crate::primitives::tokens::line_height::body())))
             .debug_selector(move || format!("suggestion-title-{index}")),
     )
     .child(div().flex_1())
@@ -479,6 +516,12 @@ fn suggestion_row(
         this.child(
             suggestion::hint(c.p, label, has_tab)
                 .debug_selector(move || format!("suggestion-hint-{index}")),
+        )
+    })
+    .when(switch_icon, |this| {
+        this.child(
+            suggestion::glyph_box(Icon::ArrowUpRight, ROW_ICON, c.p.text_secondary)
+                .debug_selector(move || format!("suggestion-switch-tab-{index}")),
         )
     })
     .when(remove_shown, |this| {
@@ -511,11 +554,11 @@ pub fn list_below(variant: Variant) -> f32 {
     }
 }
 
-pub fn list_height(c: &Chrome, variant: Variant, rows: usize) -> f32 {
+pub fn list_height(c: &Chrome, variant: Variant, rows: usize, new_tab: bool) -> f32 {
     if rows == 0 {
         0.0
     } else {
-        rows as f32 * snap(c, ROW_PITCH) + snap(c, list_below(variant))
+        rows as f32 * snap(c, row_pitch(variant, new_tab)) + snap(c, list_below(variant))
     }
 }
 
@@ -529,11 +572,30 @@ pub fn panel_height(c: &Chrome, variant: Variant, list: f32) -> f32 {
 }
 
 fn add_chip(c: &Footer, compact: bool) -> AnyElement {
+    let p = c.look.p;
     let emit = c.emit.clone();
-    PillButton::bar("command-add", "Open a tab or file", &c.look)
-        .selector("command-add")
-        .leading(Icon::ArrowUpRight)
-        .icon_only(compact)
+    div()
+        .id("command-add")
+        .a11y_button("Open a tab or file")
+        .debug_selector(|| "command-add".into())
+        .relative()
+        .flex_none()
+        .h(px(CHIP_HEIGHT))
+        .rounded(px(CHIP_HEIGHT / 2.0))
+        .when(!compact, |this| {
+            this.pl(px(CHIP_LEFT)).pr(px(CHIP_RIGHT)).gap(px(CHIP_GAP))
+        })
+        .when(compact, |this| {
+            this.w(px(CHIP_HEIGHT))
+                .justify_center()
+                .tooltip(tooltip(crate::i18n::t("Open a tab or file").into(), &p))
+        })
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .hover(move |style| style.bg(p.row_hover))
+        .active(move |style| style.bg(p.toolbar_pressed))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |event, window, cx| {
             emit.send(
                 Msg::Panel(PanelMsg::AddMenu(Some(event.position()))),
@@ -541,6 +603,28 @@ fn add_chip(c: &Footer, compact: bool) -> AnyElement {
                 cx,
             )
         })
+        .child(
+            div()
+                .relative()
+                .flex_none()
+                .size(px(CHIP_GLYPH_BOX))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    icon(Icon::ArrowUpRight, CHIP_GLYPH, p.chip_text)
+                        .weight(crate::icon_picker::symbols::SymbolWeight::Medium),
+                ),
+        )
+        .children((!compact).then(|| {
+            div()
+                .debug_selector(|| "command-add-label".into())
+                .relative()
+                .whitespace_nowrap()
+                .text_size(px(font_panel()))
+                .text_color(p.chip_text)
+                .child(crate::i18n::t("Open a tab or file"))
+        }))
         .into_any_element()
 }
 
@@ -953,6 +1037,14 @@ mod tests {
             let edge = HAIRLINE + inset + footer_edge(variant.hero());
             assert_eq!(panel_radius(variant), edge + pill_height::BAR / 2.0);
         }
+    }
+
+    #[test]
+    fn custom_address_suggestion_rows_are_42_points() {
+        assert_eq!(row_height(Variant::Floating, true), 42.0);
+        assert_eq!(row_height(Variant::Dropdown, false), 42.0);
+        assert_eq!(row_height(Variant::Panel, false), 36.0);
+        assert_eq!(row_pitch(Variant::Dropdown, false), 46.0);
     }
 
     #[test]

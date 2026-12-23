@@ -502,6 +502,7 @@ impl<'a> Tx<'a> {
             Action::OpenBackgroundWindow { kind, profile, url } => self
                 .open_window_with_focus(kind, Some(profile), Some(url), None, false)
                 .map(|_| ()),
+            Action::OpenBlankWindow => self.open_blank_window().map(|_| ()),
             Action::CloseWindow { window } => {
                 self.require_window(&window)?;
                 let kept = self.close_window(&window, true);
@@ -712,6 +713,10 @@ impl<'a> Tx<'a> {
                 .map(|_| ()),
             Action::SleepTabs { tabs } => {
                 self.sleep_tabs(&tabs);
+                Ok(())
+            }
+            Action::SleepTabsFromMenu { tabs } => {
+                self.sleep_tabs_from_menu(&tabs);
                 Ok(())
             }
             Action::UnloadTopApp { tab } => {

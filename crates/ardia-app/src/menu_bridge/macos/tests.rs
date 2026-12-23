@@ -230,7 +230,6 @@ fn mac_menu_commands_keep_their_primary_and_every_resolved_alias() {
         "downloads",
         "focusCommandBar",
         "newTabInGroup",
-        "newGroupWithTabs",
         "openSplitPane",
         "openSplitPaneBelow",
         "focusNextPane",

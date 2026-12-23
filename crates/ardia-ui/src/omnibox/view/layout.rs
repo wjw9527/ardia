@@ -29,7 +29,7 @@ pub(super) fn fitted_field_row(c: &Chrome, variant: Variant) -> f32 {
     }
     let room = snap(c, c.layout.height) - snap(c, c.layout.page().y);
     let reserved =
-        2.0 * panel_inset(c, true) + snap(c, footer_height(true)) + list_height(c, variant, 1);
+        2.0 * panel_inset(c, true) + snap(c, footer_height(true)) + list_height(c, variant, 1, false);
     (room - reserved).clamp(DROPDOWN_ROW, field)
 }
 

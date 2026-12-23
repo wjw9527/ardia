@@ -51,7 +51,7 @@ pub fn woken_page(tab: &Tab) -> TabPage {
 }
 
 pub(crate) fn is_regular(window: Option<&Arc<BrowserWindow>>) -> bool {
-    window.is_some_and(|w| w.kind == WindowKind::Main)
+    window.is_some_and(|w| w.kind == WindowKind::Main && !w.blank)
 }
 
 pub fn is_top_app(tab: &Tab) -> bool {

@@ -185,7 +185,6 @@ pub fn floating_card(
             ),
         )
         .child(body)
-        .child(raised_rim(look, radius, elevation))
 }
 
 pub const UNMEASURED_HEIGHT: f32 = 120.0;

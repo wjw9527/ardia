@@ -67,7 +67,8 @@ struct Owned(CfRef);
 
 impl Owned {
     fn new(value: CfRef) -> Option<Self> {
-        (!value.is_null()).then_some(Owned(value))
+        // Never construct an owner for a null Core Foundation reference.
+        (!value.is_null()).then(|| Owned(value))
     }
 }
 
@@ -75,6 +76,12 @@ impl Drop for Owned {
     fn drop(&mut self) {
         unsafe { CFRelease(self.0) };
     }
+}
+
+#[cfg(test)]
+#[test]
+fn custom_null_cf_reference_does_not_release_null() {
+    assert!(Owned::new(std::ptr::null()).is_none());
 }
 
 fn cf_string(text: &CStr) -> Option<Owned> {

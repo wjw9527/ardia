@@ -30,7 +30,7 @@ impl Tx<'_> {
         {
             return Err(ActionError::Invalid(NewTab::PROFILE_MOVED));
         }
-        let profile = if w.kind == WindowKind::Incognito {
+        let profile = if w.kind == WindowKind::Incognito || w.blank {
             w.profile_id.clone()
         } else {
             spec.profile
@@ -370,6 +370,11 @@ impl Tx<'_> {
         let target = self.require_window(window)?;
         if !target.kind.has_tabs() {
             return Err(ActionError::Invalid("this window doesn't hold tabs"));
+        }
+        if target.blank && tab.profile_id != target.profile_id {
+            return Err(ActionError::Invalid(
+                "tabs in a blank window must share a profile",
+            ));
         }
         if target.kind == WindowKind::Incognito && !tab.profile_id.is_incognito()
             || (tab.profile_id.is_incognito() && target.id != tab.window_id)
@@ -834,6 +839,54 @@ impl Tx<'_> {
             self.out.changes.progress_only = only_progress_changed(&tab, &after);
         }
         Ok(())
+    }
+
+    pub(super) fn sleep_tabs_from_menu(&mut self, ids: &[TabId]) {
+        for window_id in self.s.window_order.to_vec() {
+            let Ok(window) = self.require_window(&window_id) else {
+                continue;
+            };
+            let Some(active) = window.active_tab() else {
+                continue;
+            };
+            let shown = |id: &TabId| {
+                id == active
+                    || self
+                        .s
+                        .split_of(active.as_str())
+                        .is_some_and(|split| split.tab_ids().contains(id))
+            };
+            if !ids.iter().any(|id| shown(id) && self.is_listed(id)) {
+                continue;
+            }
+            // Keep the current split intact. No chosen tab (or its split peers)
+            // may become visible again as a side effect of selecting a fallback.
+            let fallback = window
+                .tab_ids
+                .iter()
+                .filter(|id| !shown(id) && !ids.contains(id))
+                .filter_map(|id| self.s.tabs.get(id))
+                .filter(|tab| {
+                    tab.window_id == window_id
+                        && tab.profile_id == window.profile_id
+                        && !tab.live.peek
+                        && !tab.live.discarded
+                        && !tab.page.is_asleep()
+                        && (tab.url.is_empty() || tab.page.has_page())
+                        && !self.s.in_pinned_container(tab.id.as_str())
+                        && !self.s.split_of(tab.id.as_str()).is_some_and(|split| {
+                            split.tab_ids().iter().any(|pane| ids.contains(pane))
+                        })
+                })
+                .max_by_key(|tab| (!tab.url.is_empty(), tab.last_active_at))
+                .map(|tab| tab.id.clone());
+            if let Some(fallback) = fallback {
+                self.activate(&fallback);
+            } else {
+                let _ = self.new_tab(&window_id, NewTab::default());
+            }
+        }
+        self.sleep_tabs(ids);
     }
 
     pub(super) fn sleep_tabs(&mut self, ids: &[TabId]) {

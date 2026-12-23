@@ -629,7 +629,7 @@ fn holding_option_in_the_profiles_menu_opens_a_profile_in_a_new_window(cx: &mut 
 }
 
 #[gpui::test]
-fn sleep_other_and_selected_tabs_target_live_background_tabs(cx: &mut TestAppContext) {
+fn sleep_other_excludes_visible_tabs_but_selected_sleep_includes_them(cx: &mut TestAppContext) {
     let browser = Browser::open(cx);
     let active = browser.active();
     let other_a = browser.new_tab(cx, "https://example.org/a");
@@ -672,6 +672,10 @@ fn sleep_other_and_selected_tabs_target_live_background_tabs(cx: &mut TestAppCon
     let state = browser.state();
     let window = window_of(&browser, &state);
     let single = tab_or_selection(&state, &window, &active);
+    assert_eq!(
+        sleep_targets(&single, "Sleep Tab"),
+        (true, vec![active.clone()], false)
+    );
     let (enabled, targets, _) = sleep_targets(&single, "Sleep Other Tabs");
     assert!(enabled);
     assert_eq!(targets, vec![other_a.clone(), other_b.clone()]);
@@ -681,7 +685,10 @@ fn sleep_other_and_selected_tabs_target_live_background_tabs(cx: &mut TestAppCon
     let (sel_enabled, sel_targets, sel_clears) = sleep_targets(&multi, "Sleep Selected Tabs");
     assert!(sel_enabled);
     assert!(sel_clears);
-    assert_eq!(sel_targets, vec![other_a.clone(), pinned.clone()]);
+    assert_eq!(
+        sel_targets,
+        vec![active.clone(), other_a.clone(), pinned.clone()]
+    );
 
     let (other_enabled, other_targets, other_clears) = sleep_targets(&multi, "Sleep Other Tabs");
     assert!(other_enabled);
@@ -699,7 +706,10 @@ fn sleep_other_and_selected_tabs_target_live_background_tabs(cx: &mut TestAppCon
         .0
     );
     let multi = multi_tab_menu(&state, &window, &selected);
-    assert!(!sleep_targets(&multi, "Sleep Selected Tabs").0);
+    assert_eq!(
+        sleep_targets(&multi, "Sleep Selected Tabs"),
+        (true, vec![active], true)
+    );
     assert!(!sleep_targets(&multi, "Sleep Other Tabs").0);
 }
 

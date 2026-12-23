@@ -68,7 +68,15 @@ pub fn land_cross(
         Release::Across(landing) => &landing.tab,
         Release::Outside { tab, .. } => tab,
     };
-    let tabs = carried_tabs(window.as_str(), tab);
+    let state = store.snapshot();
+    let group = dragged_group(window.as_str())
+        .and_then(|id| state.group(id.as_str()))
+        .filter(|group| !group.pinned && group.window_id == *window);
+    let tabs = if matches!(&release, Release::Outside { .. }) {
+        group.map_or_else(|| carried_tabs(window.as_str(), tab), |group| group.tab_ids.clone())
+    } else {
+        carried_tabs(window.as_str(), tab)
+    };
     end(window.as_str());
     emit.send(cross_message(release, tabs), win, cx);
     cx.refresh_windows();

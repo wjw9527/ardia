@@ -420,7 +420,7 @@ pub(crate) fn panel_layer_with_owner(
     }
     let now = motion_clock::now();
     let room = view::list_room(c, variant);
-    let target_list = view::list_height(c, variant, panel.result.items.len()).min(room);
+    let target_list = view::list_height(c, variant, panel.result.items.len(), panel.new_tab.is_some()).min(room);
     let (shown, field_fade_end, look_list, moving, ghost) = PANELS.with(|panels| {
         let mut panels = panels.borrow_mut();
         let m = panels
@@ -519,7 +519,7 @@ pub(crate) fn panel_layer_with_owner(
         let mut list_height = m.list.value(now).min(room);
         if open {
             let painted =
-                view::list_height(c, variant, panel.result.items.len() + rows_out.len()).min(room);
+                view::list_height(c, variant, panel.result.items.len() + rows_out.len(), panel.new_tab.is_some()).min(room);
             if let Some(fitted) = ardia_theme::fit::overhang(list_height, painted) {
                 list_height = fitted;
                 let target = m.list.target();

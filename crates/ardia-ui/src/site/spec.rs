@@ -84,13 +84,24 @@ fn actions(c: &Chrome, tab: &Tab, data: &SitePanel) -> Vec<ActionSpec> {
             msgs: closing(vec![Msg::Share(tab.id.clone())]),
         });
     }
-    actions.push(ActionSpec {
-        id: "site-copy",
-        symbol: "link",
-        title: "Copy Clean Link",
-        on: false,
-        msgs: closing(vec![Msg::command("copyUrl")]),
-    });
+    if c.layout.sidebar_shows_address() && c.state.settings.show_bookmarks {
+        let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
+        actions.push(ActionSpec {
+            id: "site-bookmark",
+            symbol: if bookmarked { "bookmark.fill" } else { "bookmark" },
+            title: if bookmarked { "Edit Bookmark" } else { "Bookmark This Page" },
+            on: bookmarked,
+            msgs: closing(vec![Msg::command("bookmarkPage")]),
+        });
+    } else {
+        actions.push(ActionSpec {
+            id: "site-copy",
+            symbol: "link",
+            title: "Copy Clean Link",
+            on: false,
+            msgs: closing(vec![Msg::command("copyUrl")]),
+        });
+    }
     if web {
         actions.push(ActionSpec {
             id: "site-find",

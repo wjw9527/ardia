@@ -946,10 +946,11 @@ fn the_address_bar_action_picks_the_sidebar_fields_page_button(cx: &mut TestAppC
         cx,
         SettingsPatch::new()
             .set("addressBar", "sidebar")
-            .set("addressBarButtons", "always"),
+            .set("addressBarButtons", "hover"),
     );
     let _tab = browser.new_tab(cx, "https://example.com");
     browser.redraw(cx);
+    point_at(&browser, cx, "arc-address-text");
     assert!(
         browser.bounds(cx, "field-copy").is_some(),
         "the default action is Copy Link"
@@ -957,6 +958,7 @@ fn the_address_bar_action_picks_the_sidebar_fields_page_button(cx: &mut TestAppC
     assert!(browser.bounds(cx, "field-bookmark").is_none());
     browser.patch(cx, SettingsPatch::new().set("addressBarAction", "bookmark"));
     browser.redraw(cx);
+    point_at(&browser, cx, "arc-address-text");
     assert!(browser.bounds(cx, "field-bookmark").is_some());
     assert!(browser.bounds(cx, "field-copy").is_none());
 }
