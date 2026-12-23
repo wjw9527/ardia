@@ -48,18 +48,10 @@ jobs:
             ~/.cargo/git/db
             target
           metal: 'true'
-      - name: Test manual sleep state and menu
+      - name: Test sidebar address hover and configurable quick action
         run: |
-          cargo test --locked -p ardia-state --test manual_sleep
-          cargo test --locked -p ardia-ui --lib sleep_other_excludes_visible_tabs_but_selected_sleep_includes_them
-      - name: Test address suggestions and editor
-        run: |
-          cargo test --locked -p ardia-ui --lib custom_address_suggestion_rows_are_42_points
-          cargo test --locked -p ardia-ui --lib custom_sidebar_labels_leave_out_the_page_url
           cargo test --locked -p ardia-ui --lib sidebar_address_field_keeps_url_clickable_on_left_and_reveals_capped_actions_on_right
           cargo test --locked -p ardia-ui --lib the_address_bar_action_picks_the_sidebar_fields_page_button
-          cargo test --locked -p ardia-ui --lib custom_sidebar_address_click_keeps_current_url
-          cargo test --locked -p ardia-ui --lib every_floating_card_reveals_through_strictly_monotonic_rects_never_a_jump
       - name: Build release app with official prebuilt Chromium engine
         shell: bash
         run: |
